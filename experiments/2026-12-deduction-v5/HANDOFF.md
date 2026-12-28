@@ -1,9 +1,26 @@
 # Handoff: Deduction-v5 auf Azure ML
 
 Stand: 28.12.2026, aufbauend auf Commit `711c4bb`. Das v5-Trainingsset und der
-Benchmark für Stage 2b sind gebaut und geprüft (nicht committet). Es fehlen die
+Benchmark für Stage 2b sind gebaut, geprüft und als Release verfügbar (siehe
+„Dateien holen“). Es fehlen die
 Loop-Zustände von E11, die Azure-Dateien und `PLAN.md`. In Azure wurde nichts
 angelegt.
+
+## Dateien holen
+
+`artifacts/` ist nicht in Git. Set und E11-Adapter liegen im Release
+[deduction-v5-data](https://github.com/JanSHecker/Sudoku-Finetune/releases/tag/deduction-v5-data)
+(zusammen rund 560 MB, Prüfsummen in der Beschreibung). In PowerShell:
+
+```powershell
+git clone -b deduction-v5-dataset https://github.com/JanSHecker/Sudoku-Finetune.git
+cd Sudoku-Finetune
+$u = "https://github.com/JanSHecker/Sudoku-Finetune/releases/download/deduction-v5-data"
+curl.exe -fLO "$u/v5-data.zip"
+curl.exe -fLO "$u/e11-adapter.zip"
+tar -xf v5-data.zip
+tar -xf e11-adapter.zip
+```
 
 ## Ziel
 
@@ -112,6 +129,13 @@ Checkpoints und Fortsetzen gibt es in `train_sudoku.py` schon (`--save-steps`,
 
 **Vom Nutzer oder Admin zu klären:**
 
+- **Lizenz von LFM3, vor dem ersten Job.** Die
+  [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM3-1.7B/blob/f382538cba9c99c6706a608e91c567c7b530b751/LICENSE)
+  erlaubt Firmen mit mindestens 10 Mio. USD Jahresumsatz keine kommerzielle
+  Nutzung. Als kommerziell gilt jede Nutzung für einen direkten oder indirekten
+  geschäftlichen Vorteil. Das gilt auch für abgeleitete Modelle wie E11 und v5.
+  Ob der geplante Lauf darunter fällt, muss die zuständige Stelle entscheiden.
+  Ohne Freigabe: siehe „Ersatz für LFM3“.
 - Freigabe für die Azure-Umgebung, Budgetalarm.
 - Freigabe für LFM3: Das Modell lädt Code aus seinem Repository
   (`trust_remote_code`, feste Revision in `train_sudoku.py`).
@@ -137,6 +161,21 @@ Mit torch 2.7 ist der Import-Shim aus
 [setup_vast.sh](../2026-12-deduction-v4/setup_vast.sh) nötig, ab 2.8 laut
 Kommentar dort nicht. `fla-core` und `causal-conv1d` wurden für Qwen installiert;
 ob LFM3 ohne sie gleich schnell läuft, ist ungeprüft.
+
+### Ersatz für LFM3
+
+Falls LFM3 nicht erlaubt ist, kommt Qwen3.5-2B (Apache 2.0) infrage:
+
+- **E10** nutzt wie E11 das Format `v4think` und kann das v5-Set unverändert
+  verwenden. In v4 war es auf ganzen Rätseln schwächer: Strict@1 15/500 (E11:
+  26), Lenient@4 245/500 (E11: 279).
+- **E7** war etwas stärker als E10 (Strict@1 22/500), braucht aber das Format
+  `v4`. Der Builder schreibt bisher nur `v4think`; die Antworten müssten neu
+  formatiert werden, neue Rätsel sind nicht nötig.
+- Beide Adapter bauen auf einem Warmstart-Adapter auf (`merged_base_adapter.json`)
+  und fehlen im Release. Das Training dauerte in v4 länger als bei LFM3, und die
+  schnellen Kernel (`fla-core`, `causal-conv1d`) werden gebraucht. Die eigenen
+  Loop-Zustände müssten dann vom gewählten Qwen-Modell stammen.
 
 ### Preise
 
@@ -167,7 +206,7 @@ Dazu kommen Wiederholungen nach Abbrüchen sowie Registry und Speicher.
 
 ## Ablauf
 
-1. Offene Entscheidungen klären, dann `PLAN.md` mit Regeln vor dem Lauf schreiben.
+1. Lizenz von LFM3 und offene Entscheidungen klären, dann `PLAN.md` mit Regeln vor dem Lauf schreiben.
 2. Loop-Statistik lokal ergänzen und testen. Set und Stage 2b sind fertig.
 3. Azure-Dateien bauen, Daten, LFM3-Gewichte und E11-Adapter hochladen.
 4. Smoke-Test: Vorwärts- und Rückwärtslauf, 50 Schritte, Abbruch und Fortsetzen,
@@ -192,8 +231,7 @@ E11 muss B2b ebenfalls durchlaufen, sonst fehlt der Ausgangswert.
 ## Offene Entscheidungen
 
 1. Kontroll-Arm mit gleich vielen Schritten auf frischen Rätseln, aber in der
-   v4-Mischung? Empfohlen: Ohne
-   ihn lässt sich nicht trennen, ob neue Daten oder bloß mehr Training geholfen
+   v4-Mischung? Empfohlen: Ohne ihn lässt sich nicht trennen, ob neue Daten oder bloß mehr Training geholfen
    haben. Er trennt aber nicht zwischen neuen Techniken und mehr Eröffnung.
 2. Lernrate: 2e-4 und 4e-4 waren für einen Start ohne Vortraining gedacht. Beim
    Weitertrainieren von E11 sind 1e-4 und 2e-4 die sinnvolleren Kandidaten.
