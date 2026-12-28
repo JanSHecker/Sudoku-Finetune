@@ -1414,3 +1414,45 @@ benchmark puzzles stalled ("beyond"). New, opt-in families in
 - Tests: `evaluation/test_sudoku_advanced.py` (validity and truth of every
   enumerated deduction, tampered witnesses rejected, nested contradictions,
   technique selection, v4 round-trip).
+
+### 2026-12-28: Deduction-v5 dataset built (CPU only)
+
+Plan and open decisions: `experiments/2026-12-deduction-v5/HANDOFF.md`.
+Builder: `evaluation/build_deduction_v5.py`; outputs in
+`artifacts/datasets/deduction-v5/`, in the `v4think` format E11 uses.
+
+- **Pool.** 400,000 new puzzles (`sudoku-generator --count 400000 --seed
+  2026122801`), none in an earlier dataset. 23,100 puzzles that stall with the
+  basic techniques were solved with finned fish, wings and chains; 94.8% of
+  them solve completely.
+- **Training set** `train-v5mix-path.v4think.jsonl` (`085926e13893d68b`):
+  96,002 train and 516 validation rows from 78,431 training puzzles.
+
+  | | v4 | v5 |
+  |---|---|---|
+  | 50+ / 40-49 / 30-39 / 20-29 / 0-19 empty | 31 / 28 / 19 / 11 / 12% | 37 / 35 / 16 / 7 / 5% |
+  | single / subset / locked / fish | 63 / 17 / 13 / 8% | 60 / 13 / 10 / 5% |
+  | chain / wing / finned fish | none | 6 / 3 / 3% |
+
+  Chain targets have at most 10 nodes. 881 rows are symmetry copies, all wings
+  at 50+ empty cells (only 540 distinct states there).
+- **Stage 2b** `bench-isolated-2b.v4think.jsonl`: the 1,000 B2 rows unchanged,
+  then 250 isolated states each for finned fish, wings and chains (chains: 125
+  `aic`, 75 `x_chain`, 50 `xy_chain`).
+- **Own states are still missing.** `collect-loop.jsonl` holds 1,000 new
+  training puzzles for E11's strict and lenient loops (`--record-states`, needs
+  a GPU). `train-data --own-states ... --name v5mix` then replaces about a
+  quarter of the rows and keeps the mix; tried with E1's v4 logs.
+- **Checks.** `build_deduction_v5.py verify` re-checked every row with the
+  independent validator (conclusion, evidence, no easier technique available):
+  no errors, no duplicate states, no training puzzle in a benchmark,
+  validation or earlier dataset. The trainer reads the set; the longest row has
+  798 LFM3 tokens (limit 1,280). Tests: `evaluation/test_deduction_v5.py`.
+
+```powershell
+python evaluation\grade_puzzles.py --input artifacts\datasets\pools\pool-2026122801.jsonl --output artifacts\datasets\pools\pool-2026122801.graded.jsonl --workers 8
+python evaluation\build_deduction_v5.py grade-advanced --graded artifacts\datasets\pools\pool-2026122801.graded.jsonl --output artifacts\datasets\pools\pool-2026122801.advanced.jsonl
+python evaluation\build_deduction_v5.py prepare --graded artifacts\datasets\pools\pool-2026122801.graded.jsonl --advanced artifacts\datasets\pools\pool-2026122801.advanced.jsonl
+python evaluation\build_deduction_v5.py train-data
+python evaluation\build_deduction_v5.py verify
+```
