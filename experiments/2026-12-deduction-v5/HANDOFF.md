@@ -129,13 +129,6 @@ Checkpoints und Fortsetzen gibt es in `train_sudoku.py` schon (`--save-steps`,
 
 **Vom Nutzer oder Admin zu klären:**
 
-- **Lizenz von LFM3, vor dem ersten Job.** Die
-  [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM3-1.7B/blob/f382538cba9c99c6706a608e91c567c7b530b751/LICENSE)
-  erlaubt Firmen mit mindestens 10 Mio. USD Jahresumsatz keine kommerzielle
-  Nutzung. Als kommerziell gilt jede Nutzung für einen direkten oder indirekten
-  geschäftlichen Vorteil. Das gilt auch für abgeleitete Modelle wie E11 und v5.
-  Ob der geplante Lauf darunter fällt, muss die zuständige Stelle entscheiden.
-  Ohne Freigabe: siehe „Ersatz für LFM3“.
 - Freigabe für die Azure-Umgebung, Budgetalarm.
 - Freigabe für LFM3: Das Modell lädt Code aus seinem Repository
   (`trust_remote_code`, feste Revision in `train_sudoku.py`).
@@ -162,9 +155,15 @@ Mit torch 2.7 ist der Import-Shim aus
 Kommentar dort nicht. `fla-core` und `causal-conv1d` wurden für Qwen installiert;
 ob LFM3 ohne sie gleich schnell läuft, ist ungeprüft.
 
+**Lizenz von LFM3: geklärt.** v5 ist ein privates, nicht kommerzielles Projekt.
+Die [LFM Open License v1.0](https://huggingface.co/LiquidAI/LFM3-1.7B/blob/f382538cba9c99c6706a608e91c567c7b530b751/LICENSE)
+beschränkt nur die kommerzielle Nutzung durch Firmen mit mindestens 10 Mio. USD
+Jahresumsatz. Neu zu prüfen nur, falls E11 oder v5 später geschäftlich genutzt
+werden.
+
 ### Ersatz für LFM3
 
-Falls LFM3 nicht erlaubt ist, kommt Qwen3.5-2B (Apache 2.0) infrage:
+Falls LFM3 aus einem anderen Grund ausfällt (etwa wegen `trust_remote_code`), kommt Qwen3.5-2B (Apache 2.0) infrage:
 
 - **E10** nutzt wie E11 das Format `v4think` und kann das v5-Set unverändert
   verwenden. In v4 war es auf ganzen Rätseln schwächer: Strict@1 15/500 (E11:
@@ -206,7 +205,7 @@ Dazu kommen Wiederholungen nach Abbrüchen sowie Registry und Speicher.
 
 ## Ablauf
 
-1. Lizenz von LFM3 und offene Entscheidungen klären, dann `PLAN.md` mit Regeln vor dem Lauf schreiben.
+1. Offene Entscheidungen klären, dann `PLAN.md` mit Regeln vor dem Lauf schreiben.
 2. Loop-Statistik lokal ergänzen und testen. Set und Stage 2b sind fertig.
 3. Azure-Dateien bauen, Daten, LFM3-Gewichte und E11-Adapter hochladen.
 4. Smoke-Test: Vorwärts- und Rückwärtslauf, 50 Schritte, Abbruch und Fortsetzen,
