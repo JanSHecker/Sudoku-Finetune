@@ -1,0 +1,7 @@
+# LFM3 environment (.venv-lfm3, created by setup_vast.sh with
+# --system-site-packages). It inherits torch, TRL, PEFT and everything else from
+# requirements-gpu.txt; only transformers changes. LFM3-1.7B's repository code
+# imports transformers.integrations.use_kernel_func_from_hub_with_fallback,
+# which 5.12.1 (the version named in its config) lacks; 5.20.0 has every import
+# and was verified locally with TRL 0.24 / PEFT 0.20.
+transformers==5.20.0

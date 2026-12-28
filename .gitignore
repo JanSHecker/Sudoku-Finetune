@@ -25,3 +25,12 @@ artifacts/
 .idea/
 .DS_Store
 Thumbs.db
+
+# Live orchestrator state and logs (summaries are copied into results/)
+experiments/*/state*/
+
+# vast.ai transfer bundles
+vast-bundle*.tar.gz
+deduction-v3-results*.tar.gz
+deduction-v4-results*.tar.gz
+.venv-*/

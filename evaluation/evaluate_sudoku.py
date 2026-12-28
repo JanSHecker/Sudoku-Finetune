@@ -1,7 +1,7 @@
-"""Evaluate the pinned 4-bit Qwen3.5-2B model on Sudoku.
+"""Evaluate a local 4-bit model or an OpenRouter model on full-grid Sudoku.
 
 This evaluator is intentionally independent of the training pipeline:
-it loads the base checkpoint only, uses a frozen zero-shot prompt, and writes
+it uses a frozen zero-shot prompt and writes
 raw per-example predictions so formatting failures remain inspectable.
 """
 
@@ -11,14 +11,13 @@ import argparse
 import hashlib
 import json
 import math
+import random
 import time
 from collections import defaultdict
 from pathlib import Path
 from typing import Any
 
-import torch
-from peft import PeftModel
-from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+import openrouter_client
 
 
 MODEL_ID = "Qwen/Qwen3.5-2B"
@@ -44,17 +43,23 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument(
         "--predictions",
         type=Path,
-        default=Path("artifacts/results/validation/solving/predictions.base-4bit.jsonl"),
     )
     parser.add_argument(
         "--metrics",
         type=Path,
-        default=Path("artifacts/results/validation/solving/metrics.base-4bit.json"),
     )
     parser.add_argument("--batch-size", type=int, default=4)
     parser.add_argument("--limit", type=int)
-    parser.add_argument("--max-new-tokens", type=int, default=DEFAULT_MAX_NEW_TOKENS)
-    parser.add_argument("--model-id", default=MODEL_ID)
+    parser.add_argument("--sampling", choices=("first", "balanced"), default="first")
+    parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--max-new-tokens", type=int, help="Local default: 89; OpenRouter: OPENROUTER_MAX_TOKENS or 8192, including reasoning.")
+    parser.add_argument("--provider", choices=("local", "openrouter"), default="local")
+    parser.add_argument("--model-id", help="Local default: Qwen/Qwen3.5-2B; OpenRouter default: OPENROUTER_MODEL.")
+    parser.add_argument("--env-file", type=Path, default=Path(".env"))
+    parser.add_argument("--reasoning-effort", choices=("none", "minimal", "low", "medium", "high", "xhigh", "max"))
+    parser.add_argument("--estimate-cost", action="store_true", help="Read public model pricing only; do not send inference requests.")
+    parser.add_argument("--estimated-input-tokens", type=int, default=200)
+    parser.add_argument("--estimated-output-tokens", type=int, default=2048, help="Billed output including hidden reasoning, for the cost estimate.")
     parser.add_argument("--revision")
     parser.add_argument(
         "--adapter",
@@ -73,7 +78,9 @@ def parse_args() -> argparse.Namespace:
     return parser.parse_args()
 
 
-def read_dataset(path: Path, limit: int | None) -> list[dict[str, Any]]:
+def read_dataset(path: Path, limit: int | None, sampling: str = "first", seed: int = 42) -> list[dict[str, Any]]:
+    if limit is not None and limit <= 0:
+        raise ValueError("--limit must be greater than zero")
     rows: list[dict[str, Any]] = []
     seen: set[str] = set()
     with path.open(encoding="utf-8") as stream:
@@ -97,11 +104,29 @@ def read_dataset(path: Path, limit: int | None) -> list[dict[str, Any]]:
                 raise ValueError(f"invalid or duplicate dataset row at {path}:{line_number}")
             seen.add(item_id)
             rows.append(row)
-            if limit is not None and len(rows) >= limit:
+            if sampling == "first" and limit is not None and len(rows) >= limit:
                 break
     if not rows:
         raise ValueError(f"dataset is empty: {path}")
-    return rows
+    if sampling == "first" or limit is None:
+        return rows
+    if sampling != "balanced":
+        raise ValueError(f"unknown sampling strategy: {sampling}")
+    if limit > len(rows):
+        raise ValueError(f"requested {limit} examples but dataset has only {len(rows)}")
+    bands: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for row in rows:
+        if not isinstance(row.get("band"), str):
+            raise ValueError("balanced sampling requires a band on every dataset row")
+        bands[row["band"]].append(row)
+    rng = random.Random(seed)
+    selected: set[str] = set()
+    for index, band in enumerate(sorted(bands)):
+        count = limit // len(bands) + (index < limit % len(bands))
+        if len(bands[band]) < count:
+            raise ValueError(f"not enough examples in band {band} for balanced sampling")
+        selected.update(row["id"] for row in rng.sample(bands[band], count))
+    return [row for row in rows if row["id"] in selected]
 
 
 def dataset_fingerprint(rows: list[dict[str, Any]]) -> str:
@@ -165,7 +190,10 @@ def model_revision(model_id: str, requested: str | None) -> str | None:
     return MODEL_REVISIONS.get(model_id)
 
 
-def quantization_config() -> BitsAndBytesConfig:
+def quantization_config() -> Any:
+    import torch
+    from transformers import BitsAndBytesConfig
+
     return BitsAndBytesConfig(
         load_in_4bit=True,
         bnb_4bit_quant_type="nf4",
@@ -177,6 +205,9 @@ def quantization_config() -> BitsAndBytesConfig:
 def load_base_model(
     model_id: str, revision: str | None, local_files_only: bool
 ) -> tuple[Any, Any]:
+    import torch
+    from transformers import AutoModelForCausalLM, AutoTokenizer
+
     if not torch.cuda.is_available():
         raise RuntimeError("A CUDA GPU is required for the 4-bit baseline")
     if not torch.cuda.is_bf16_supported():
@@ -205,6 +236,8 @@ def generate_batch(
     max_new_tokens: int,
     model_id: str,
 ) -> list[dict[str, Any]]:
+    import torch
+
     prompts = [
         tokenizer.apply_chat_template(
             prompt_messages(puzzle, system_prompt),
@@ -359,47 +392,111 @@ def load_existing(path: Path, dataset_hash: str) -> dict[str, dict[str, Any]]:
             record = json.loads(line)
             if record.get("dataset_sha256") != dataset_hash:
                 raise ValueError(f"prediction file has a different dataset at line {line_number}")
+            if record["id"] in existing:
+                raise ValueError(f"duplicate prediction id at line {line_number}")
             existing[record["id"]] = record
     return existing
 
 
+def validate_resume(records: dict[str, dict[str, Any]], expected: dict[str, Any]) -> None:
+    for record in records.values():
+        for key, value in expected.items():
+            actual = record.get(key, "local" if key == "provider" else None)
+            if actual != value:
+                raise ValueError(f"cannot resume: {key} differs for prediction {record['id']}")
+
+
 def main() -> None:
     args = parse_args()
-    if args.batch_size <= 0 or args.max_new_tokens <= 0:
+    remote = args.provider == "openrouter"
+    if args.batch_size <= 0 or (args.max_new_tokens is not None and args.max_new_tokens <= 0):
         raise SystemExit("--batch-size and --max-new-tokens must be greater than zero")
-    rows = read_dataset(args.dataset, args.limit)
+    if args.resume and args.overwrite:
+        raise SystemExit("--resume and --overwrite cannot be combined")
+    if args.estimate_cost and not remote:
+        raise SystemExit("--estimate-cost requires --provider openrouter")
+    if remote and (args.adapter or args.revision or args.local_files_only):
+        raise SystemExit("local adapter/revision/cache options cannot be used with OpenRouter")
+    rows = read_dataset(args.dataset, args.limit, args.sampling, args.seed)
     dataset_hash = dataset_fingerprint(rows)
     prompt_version, system_prompt = PROMPTS[args.prompt]
+    config = None
+    info = None
+    if remote:
+        openrouter_client.load_env(args.env_file)
+        config = openrouter_client.config_from_env(args.model_id, args.max_new_tokens, args.reasoning_effort)
+        args.model_id = config["model"]
+        args.max_new_tokens = config["max_tokens"]
+        info = openrouter_client.model_info(config)
+        if args.estimate_cost:
+            if args.estimated_input_tokens <= 0 or not 0 < args.estimated_output_tokens <= args.max_new_tokens:
+                raise SystemExit("estimated input tokens must be positive and output tokens must be between 1 and the output cap")
+            estimate = openrouter_client.estimate_cost(
+                info, len(rows), args.estimated_input_tokens, args.estimated_output_tokens, args.max_new_tokens
+            )
+            print(json.dumps({**estimate, "dataset_sha256": dataset_hash, "sampling": args.sampling, "seed": args.seed}, indent=2))
+            return
+        if not config["api_key"]:
+            raise SystemExit("OPENROUTER_API_KEY is missing from the environment")
+        if args.batch_size != 1:
+            raise SystemExit("--batch-size must be 1 for OpenRouter")
+        body = openrouter_client.request_body([], config, info)
+        generation_config = {key: value for key, value in body.items() if key not in {"model", "messages"}}
+    else:
+        args.model_id = args.model_id or MODEL_ID
+        args.max_new_tokens = args.max_new_tokens or DEFAULT_MAX_NEW_TOKENS
+        generation_config = {"do_sample": False, "repetition_penalty": 1.0, "max_new_tokens": args.max_new_tokens}
+    revision = None if remote else model_revision(args.model_id, args.revision)
+    quantization = None if remote else "4-bit NF4, double quantization, BF16 compute"
+    identity = {
+        "provider": args.provider,
+        "model_id": args.model_id,
+        "model_revision": revision,
+        "adapter": str(args.adapter) if args.adapter is not None else None,
+        "prompt_variant": args.prompt,
+        "prompt_version": prompt_version,
+        "generation": generation_config,
+    }
+    output_dir = Path("artifacts/results/validation/solving")
+    label = "openrouter." + "".join(character if character.isalnum() or character in "-_." else "_" for character in args.model_id) if remote else "base-4bit"
+    args.predictions = args.predictions or output_dir / f"predictions.{label}.jsonl"
+    args.metrics = args.metrics or output_dir / f"metrics.{label}.json"
     if args.predictions.exists() and not args.resume and not args.overwrite:
         raise SystemExit("prediction file exists; use --resume or --overwrite")
+    if args.predictions.resolve() == args.metrics.resolve() or args.dataset.resolve() in {args.predictions.resolve(), args.metrics.resolve()}:
+        raise SystemExit("dataset, predictions, and metrics must use distinct paths")
     if args.overwrite and args.predictions.exists():
         args.predictions.unlink()
     existing = load_existing(args.predictions, dataset_hash) if args.resume else {}
+    validate_resume(existing, identity)
     pending = [row for row in rows if row["id"] not in existing]
 
     started = time.perf_counter()
     model = None
+    peak_memory = None
     if pending:
-        revision = model_revision(args.model_id, args.revision)
-        model, tokenizer = load_base_model(args.model_id, revision, args.local_files_only)
-        if args.adapter is not None:
-            if not args.adapter.exists():
-                raise FileNotFoundError(f"adapter directory does not exist: {args.adapter}")
-            model = PeftModel.from_pretrained(model, str(args.adapter))
-        torch.cuda.reset_peak_memory_stats()
+        if not remote:
+            import torch
+            from peft import PeftModel
+
+            model, tokenizer = load_base_model(args.model_id, revision, args.local_files_only)
+            if args.adapter is not None:
+                if not args.adapter.exists():
+                    raise FileNotFoundError(f"adapter directory does not exist: {args.adapter}")
+                model = PeftModel.from_pretrained(model, str(args.adapter))
+            torch.cuda.reset_peak_memory_stats()
         args.predictions.parent.mkdir(parents=True, exist_ok=True)
         with args.predictions.open("a", encoding="utf-8") as stream:
             for start in range(0, len(pending), args.batch_size):
                 batch = pending[start : start + args.batch_size]
                 generation_started = time.perf_counter()
-                generations = generate_batch(
-                    model,
-                    tokenizer,
-                    [row["puzzle"] for row in batch],
-                    system_prompt,
-                    args.max_new_tokens,
-                    args.model_id,
-                )
+                if remote:
+                    generations = [openrouter_client.generate(prompt_messages(batch[0]["puzzle"], system_prompt), config, info)]
+                else:
+                    generations = generate_batch(
+                        model, tokenizer, [row["puzzle"] for row in batch],
+                        system_prompt, args.max_new_tokens, args.model_id,
+                    )
                 generation_seconds = time.perf_counter() - generation_started
                 for row, generation in zip(batch, generations):
                     scored = score_prediction(
@@ -412,16 +509,8 @@ def main() -> None:
                         "solution": row["solution"],
                         "score": row.get("score"),
                         "dataset_sha256": dataset_hash,
-                        "model_id": args.model_id,
-                        "model_revision": revision,
-                        "quantization": "4-bit NF4, double quantization, BF16 compute",
-                        "prompt_variant": args.prompt,
-                        "prompt_version": prompt_version,
-                        "generation": {
-                            "do_sample": False,
-                            "repetition_penalty": 1.0,
-                            "max_new_tokens": args.max_new_tokens,
-                        },
+                        **identity,
+                        "quantization": quantization,
                         "generation_seconds_batch": generation_seconds,
                         **generation,
                         **scored,
@@ -430,6 +519,10 @@ def main() -> None:
                     existing[row["id"]] = record
                 stream.flush()
                 print(f"evaluated {min(start + args.batch_size, len(pending))}/{len(pending)}", flush=True)
+                if remote and start + args.batch_size < len(pending):
+                    time.sleep(config["request_delay"])
+        if not remote:
+            peak_memory = torch.cuda.max_memory_allocated() / (1024 * 1024)
 
     ordered_records = [existing[row["id"]] for row in rows]
     elapsed = time.perf_counter() - started
@@ -438,27 +531,30 @@ def main() -> None:
         "dataset": str(args.dataset),
         "dataset_sha256": dataset_hash,
         "predictions": str(args.predictions),
+        "provider": args.provider,
         "model_id": args.model_id,
-        "model_revision": model_revision(args.model_id, args.revision),
+        "model_revision": revision,
         "adapter": str(args.adapter) if args.adapter is not None else None,
-        "quantization": "4-bit NF4, double quantization, BF16 compute",
+        "quantization": quantization,
+        "sampling": args.sampling,
+        "seed": args.seed,
+        "example_ids": [row["id"] for row in rows],
         "prompt_variant": args.prompt,
         "prompt_version": prompt_version,
         "system_prompt": system_prompt,
         "input_format": "nine rows of nine digits; 0 denotes an empty cell",
         "decoding": {
-            "do_sample": False,
-            "repetition_penalty": 1.0,
-            "max_new_tokens": args.max_new_tokens,
+            **generation_config,
             "batch_size": args.batch_size,
         },
         "examples": len(ordered_records),
         "elapsed_seconds": elapsed,
-        "peak_memory_allocated_mib": (
-            torch.cuda.max_memory_allocated() / (1024 * 1024) if torch.cuda.is_available() else None
-        ),
+        "peak_memory_allocated_mib": peak_memory,
         **summarize(ordered_records),
     }
+    if remote:
+        metrics["usage"] = openrouter_client.summarize_usage(ordered_records)
+        metrics["catalog_pricing"] = info["pricing"]
     args.metrics.parent.mkdir(parents=True, exist_ok=True)
     args.metrics.write_text(json.dumps(metrics, indent=2) + "\n", encoding="utf-8")
     print(json.dumps(metrics, indent=2))

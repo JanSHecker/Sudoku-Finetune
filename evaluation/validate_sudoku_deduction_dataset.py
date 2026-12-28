@@ -14,6 +14,7 @@ from pathlib import Path
 from typing import Any
 
 from build_sudoku_deduction_dataset import apply_deduction, parse_candidate_grid
+from validate_advanced import ADVANCED_KINDS, validate_advanced
 
 
 ALL_DIGITS = set("123456789")
@@ -97,9 +98,12 @@ def rule_key(deduction: dict[str, Any]) -> str:
 
 
 def validate_witness(
-    board: str, candidate_values: list[str], deduction: dict[str, Any]
+    board: str, candidate_values: list[str], deduction: dict[str, Any], depth: int = 0
 ) -> None:
     candidates = parse_candidate_grid(list(board), candidate_values)
+    if deduction["technique"]["kind"] in ADVANCED_KINDS:
+        validate_advanced(list(board), candidates, deduction, unit_cells, validate_witness, depth)
+        return
     technique = deduction["technique"]
     kind = technique["kind"]
     witness = deduction["witness"]

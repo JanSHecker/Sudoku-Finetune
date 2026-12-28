@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="Progress report: teaching a small language model to make sound Sudoku deductions.">
+<title>Sudoku Deduction Fine-Tuning — Progress Report</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9;
+    --surface-1: #ffffff;
+    --surface-2: #f2f2f2;
+    --text-primary: #191919;
+    --text-secondary: #666666;
+    --grid: #e7e7e7;
+    --axis: #c2c2c2;
+    --border: rgba(11,11,11,0.10);
+    --accent: #257de0;
+    --series-1: #257de0;
+    --series-2: #f47230;
+    --series-3: #00b894;
+    --series-4: #f2a600;
+    --wash-1: rgba(37,125,224,0.10);
+    --good: #006c10;
+    --critical: #dc3c3d;
+    --warning: #fbb315;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222;
+      --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --accent: #338ced;
+      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+      --wash-1: rgba(51,140,237,0.12);
+      --good: #53c556; --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --accent: #338ced;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --wash-1: rgba(51,140,237,0.12);
+    --good: #53c556; --shadow: none;
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0; background: var(--page); color: var(--text-primary);
+    font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  a { color: var(--accent); }
+  .wrap { max-width: 1120px; margin: 0 auto; padding: 0 28px; }
+
+  /* Top bar */
+  header.top {
+    position: sticky; top: 0; z-index: 20;
+    background: color-mix(in srgb, var(--page) 88%, transparent);
+    backdrop-filter: blur(10px); border-bottom: 1px solid var(--border);
+  }
+  header.top .wrap { display: flex; align-items: center; gap: 24px; height: 58px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; letter-spacing: -.01em; }
+  .brand-grid { display: grid; grid-template-columns: repeat(3, 6px); gap: 2px; }
+  .brand-grid i { width: 6px; height: 6px; border-radius: 1.5px; background: var(--axis); }
+  .brand-grid i.on { background: var(--accent); }
+  nav.links { display: flex; gap: 20px; margin-left: auto; font-size: .9rem; }
+  nav.links a { color: var(--text-secondary); text-decoration: none; }
+  nav.links a:hover { color: var(--text-primary); }
+  .theme-btn {
+    border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+    border-radius: 8px; padding: 5px 10px; font: inherit; font-size: .85rem; cursor: pointer;
+  }
+
+  /* Hero */
+  .hero { padding-top: 72px; padding-bottom: 40px; }
+  .kicker { font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+  h1 { font-size: clamp(2rem, 4.4vw, 3.1rem); line-height: 1.12; letter-spacing: -.025em; margin: 12px 0 18px; max-width: 820px; font-weight: 700; }
+  .lede { font-size: 1.15rem; color: var(--text-secondary); max-width: 740px; margin: 0; }
+  .status-pill {
+    display: inline-flex; align-items: center; gap: 8px; margin-top: 26px;
+    padding: 6px 12px; border-radius: 999px; border: 1px solid var(--border);
+    background: var(--surface-1); font-size: .88rem;
+  }
+  .status-pill .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--warning); }
+  .meta-line { margin-top: 14px; font-size: .85rem; color: var(--text-secondary); }
+
+  /* Stage overview */
+  .prelude { margin: 32px 0 0; padding: 14px 18px; border: 1px dashed var(--axis); border-radius: 12px; background: transparent; }
+  .prelude-head { display: flex; align-items: center; gap: 10px; }
+  .prelude-head .tag { margin-left: 0; }
+  .prelude-body { display: flex; gap: 24px; align-items: center; justify-content: space-between; }
+  .prelude h3 { margin: 6px 0 2px; font-size: 1rem; }
+  .prelude p { margin: 0; font-size: .88rem; color: var(--text-secondary); max-width: 760px; }
+  .prelude code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .85em; background: var(--surface-2); padding: 0 4px; border-radius: 4px; color: var(--text-primary); }
+  .prelude-stat { text-align: right; flex: none; }
+  .prelude-stat b { display: block; font-size: 1.5rem; font-weight: 650; letter-spacing: -.02em; }
+  .prelude-stat span { font-size: .8rem; color: var(--text-secondary); }
+  .stages-title { margin: 40px 0 0; }
+  .stages-title h2 { margin: 0 0 4px; }
+  .stages-title p { margin: 0; color: var(--text-secondary); }
+  .stages { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin: 20px 0 12px; }
+  .stage.future { background: transparent; box-shadow: none; }
+  .stage.future .io p { color: var(--text-secondary); }
+  .completion-row b.na { color: var(--text-secondary); font-weight: 500; }
+  .stage { display: flex; flex-direction: column; background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; box-shadow: var(--shadow); min-width: 0; }
+  .stage.current { border: 2px solid var(--accent); padding: 19px 21px; }
+  .stage-head { display: flex; align-items: center; justify-content: space-between; }
+  .stage-num { font-size: .78rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--text-secondary); }
+  .stage-head .tag { margin-left: 0; }
+  .stage h3 { margin: 8px 0 12px; font-size: 1.15rem; letter-spacing: -.01em; }
+  .io { flex: 1; }
+  .io-label { font-size: .72rem; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); margin-top: 10px; }
+  .io-label:first-child { margin-top: 0; }
+  .io p { margin: 2px 0 6px; font-size: .9rem; }
+  .io pre, .io code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; }
+  .io code { font-size: .85em; background: var(--surface-2); padding: 0 4px; border-radius: 4px; }
+  .io pre { margin: 0; padding: 8px 10px; background: var(--surface-2); border-radius: 8px; font-size: .76rem; line-height: 1.45; white-space: pre-wrap; word-break: break-word; color: var(--text-primary); }
+  .completion { margin-top: 16px; padding-top: 14px; border-top: 1px solid var(--grid); }
+  .completion-row { display: flex; justify-content: space-between; align-items: baseline; font-size: .88rem; color: var(--text-secondary); }
+  .completion-row b { font-size: 1.6rem; font-weight: 650; color: var(--text-primary); letter-spacing: -.02em; }
+  .meter { height: 8px; border-radius: 999px; background: var(--wash-1); margin: 8px 0 6px; overflow: hidden; }
+  .meter i { display: block; height: 100%; border-radius: 999px; background: var(--accent); min-width: 0; }
+  .completion-note { font-size: .8rem; color: var(--text-secondary); }
+
+  /* Sections */
+  section { padding: 56px 0; border-top: 1px solid var(--border); }
+  h2 { font-size: 1.75rem; letter-spacing: -.02em; margin: 6px 0 10px; line-height: 1.2; }
+  .section-intro { color: var(--text-secondary); max-width: 760px; margin: 0 0 28px; }
+
+  .tag { display: inline-flex; align-items: center; gap: 5px; font-size: .75rem; font-weight: 600; padding: 1px 8px; border-radius: 999px; margin-left: 8px; vertical-align: 2px; border: 1px solid var(--border); color: var(--text-secondary); }
+  .tag::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; }
+  .tag.ok { color: var(--good); }
+  .tag.fail { color: var(--critical); }
+  .tag.next { color: var(--accent); }
+  /* Snapshot matrix */
+  .matrix-wrap { overflow-x: auto; background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; box-shadow: var(--shadow); }
+  .matrix { width: 100%; border-collapse: separate; border-spacing: 0; font-size: .9rem; min-width: 860px; }
+  .matrix thead th { text-align: center; font-weight: 600; font-size: .82rem; padding: 14px 8px 12px; border-bottom: 1px solid var(--grid); vertical-align: bottom; line-height: 1.3; }
+  .matrix thead th span { display: block; font-size: .7rem; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 2px; }
+  .matrix thead th small { display: block; font-weight: 400; font-size: .74rem; color: var(--text-secondary); }
+  .matrix thead th.snap-h { text-align: left; padding-left: 18px; width: 270px; }
+  .matrix th.pre, .matrix td.pre { border-right: 1px dashed var(--axis); }
+  .matrix thead th.fut { color: var(--text-secondary); }
+  .matrix tbody th[scope="row"] { text-align: left; font-weight: 600; padding: 10px 12px 10px 18px; border-bottom: 1px solid var(--grid); }
+  .matrix tbody th small { display: block; font-weight: 400; font-size: .78rem; color: var(--text-secondary); }
+  .matrix tr.group th { text-align: left; font-size: .72rem; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); background: var(--surface-2); padding: 7px 18px; border-bottom: 1px solid var(--grid); }
+  .matrix td { text-align: center; padding: 4px; border-bottom: 1px solid var(--grid); font-variant-numeric: tabular-nums; }
+  .matrix td[data-v] { font-weight: 650; color: var(--text-primary); position: relative; }
+  .matrix td[data-v]::before { content: ""; position: absolute; inset: 4px; border-radius: 6px; background: color-mix(in srgb, var(--accent) calc(var(--v, 0) * 34% + 6%), transparent); z-index: 0; }
+  .matrix td[data-v] > .cv { position: relative; z-index: 1; display: block; padding: 10px 4px; }
+  .matrix td.nr { color: var(--axis); font-size: 1.1rem; }
+  .matrix td.unrec { font-size: .78rem; font-style: italic; color: var(--text-secondary); }
+  .stage-table { margin-top: 34px; }
+  .stage-table h3 { margin: 0 0 10px; font-size: 1.1rem; }
+  .stage-table .matrix { min-width: 720px; }
+  .stage-table-note { margin: 8px 2px 0; font-size: .84rem; color: var(--text-secondary); max-width: 860px; }
+  .matrix td[data-v] .cv small { display: block; font-size: .7rem; font-weight: 400; color: var(--text-secondary); margin-top: 1px; }
+  .matrix th.ov, .matrix td.ov { border-left: 1px solid var(--grid); }
+  .matrix td.ov[data-v] { font-size: 1rem; }
+  .matrix td.pending { font-size: .76rem; font-style: italic; color: var(--accent); }
+  .matrix td.notrun { font-size: .76rem; color: var(--text-secondary); }
+  .matrix td.dash { font-size: 1rem; }
+  .matrix tr.v1-row th[scope="row"] { color: var(--text-primary); }
+  .matrix thead th.grp { padding: 10px 8px 0; border-bottom: 0; font-size: .7rem; font-weight: 650; letter-spacing: .07em; text-transform: uppercase; color: var(--text-secondary); }
+  .matrix thead th.grp:not(:empty) { border-bottom: 2px solid var(--grid); }
+  .matrix th.beyond, .matrix td.beyond { background: color-mix(in srgb, var(--warning) 7%, transparent); }
+  .matrix thead th.grp.beyond { border-bottom-color: color-mix(in srgb, var(--warning) 55%, transparent); }
+  #t-s34 { min-width: 980px; table-layout: fixed; }
+  #t-s34 thead th { font-size: .72rem; padding-left: 4px; padding-right: 4px; }
+  #t-s34 thead th small { font-size: .66rem; }
+  #t-s34 thead th.snap-h { width: 150px; }
+  #t-s34 thead th.grp { padding-left: 8px; padding-right: 8px; }
+  #t-s34 tbody th[scope="row"] { padding-left: 14px; font-size: .84rem; }
+  #t-s34 td.notrun { font-size: .68rem; }
+  .matrix td.fut { background: color-mix(in srgb, var(--surface-2) 45%, transparent); }
+  .matrix tbody tr:last-child th, .matrix tbody tr:last-child td { border-bottom: 0; }
+  .matrix tr.current-row th[scope="row"] { box-shadow: inset 3px 0 0 var(--accent); }
+  .matrix td[data-tip] { cursor: default; }
+  .matrix td[data-tip]:hover::before, .matrix td[data-tip]:focus::before { outline: 2px solid var(--accent); outline-offset: -1px; }
+  .best { display: inline-block; font-size: .68rem; font-weight: 650; color: #fff; background: var(--accent); border-radius: 999px; padding: 0 7px; margin-left: 6px; vertical-align: 1px; }
+  .tooltip {
+    position: fixed; pointer-events: none; z-index: 50; min-width: 150px;
+    background: var(--surface-1); color: var(--text-primary); border: 1px solid var(--border);
+    border-radius: 10px; padding: 9px 12px; font-size: .82rem; line-height: 1.45;
+    box-shadow: 0 6px 20px rgba(0,0,0,.14); opacity: 0; transition: opacity .1s;
+  }
+  .tooltip.show { opacity: 1; }
+  .tooltip .t { font-weight: 650; margin-bottom: 3px; }
+  main { padding-bottom: 72px; }
+  #matrix-tip { position: fixed; }
+
+
+  @media (max-width: 880px) {
+    .stages { grid-template-columns: 1fr; }
+    .prelude-body { flex-direction: column; align-items: flex-start; }
+    .prelude-stat { text-align: left; }
+    nav.links { display: none; }
+  }
+  @media print { header.top { position: static; } .theme-btn { display: none; } }
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="wrap">
+    <div class="brand" aria-label="Sudoku Deduction project">
+      <span class="brand-grid" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i></span>
+      Sudoku Deduction Fine-Tuning
+    </div>
+    <nav class="links">
+      <a href="#status">Status</a>
+      <a href="#snapshots">Results</a>
+    </nav>
+    <button class="theme-btn" id="themeBtn" type="button" aria-label="Toggle colour theme">Theme</button>
+  </div>
+</header>
+
+<main>
+  <div class="wrap hero" id="status">
+    <div class="kicker">Progress report · December 2026</div>
+    <h1>The model now makes sound deductions. Whole puzzles are the open problem.</h1>
+    <p class="lede">We are fine-tuning a 2-billion-parameter language model to produce <em>one logically sound Sudoku deduction</em> from a board state. An independent validator checks every claim. Clean, engine-verified training targets lifted sound deductions from under 1% to 85.5%, and writing the evidence before the conclusion (v4) to 90.1%. Chaining them into full solves is the open problem: the best models now finish 15% of puzzles end to end.</p>
+    <div class="status-pill"><span class="dot" aria-hidden="true"></span><span><b>Status:</b> deduction-v4 run finished 18 Dec · Stage 2 at 90.1%, Stage 3 at 15%, Stage 4 at 15.6% with voting</span></div>
+    <div class="meta-line">Models: Qwen3.5-2B and LFM3-1.7B · earlier stages QLoRA on one RTX 4070 (12 GB), deduction-v3/v4 bf16 LoRA on a rented RTX 5090 · <a href="strategy.html#results-v4">Deduction-v4 results</a> · <a href="strategy.html#results">v3</a></div>
+
+    <aside class="prelude" aria-label="Pre-experiment attempt">
+      <div class="prelude-head">
+        <span class="stage-num">Before the experiment</span>
+        <span class="tag fail">Abandoned</span>
+      </div>
+      <div class="prelude-body">
+        <div>
+          <h3>Naive attempt: solve the puzzle in one shot</h3>
+          <p>Input: nine rows of digits, with <code>0</code> for an empty cell (<code>300000180 …</code>). Output: the full solution as 81 digits (<code>395246187 …</code>). No reasoning, nothing checked. Stage 6 is the sound version of this goal.</p>
+        </div>
+        <div class="prelude-stat"><b>0%</b><span>0 of 1,000 held-out puzzles solved</span></div>
+      </div>
+    </aside>
+
+    <div class="stages-title">
+      <h2>The six stages</h2>
+      <p>Each stage removes one piece of outside help. Stages 1–4 use the structured JSON interface. Stages 5–6 let the model reason in free text.</p>
+    </div>
+
+    <div class="stages" aria-label="The six stages of the experiment">
+      <article class="stage">
+        <div class="stage-head">
+          <span class="stage-num">Stage 1</span>
+          <span class="tag ok">Achieved</span>
+        </div>
+        <h3>Read the board</h3>
+        <div class="io">
+          <div class="io-label">Input</div>
+          <p>The labelled board with each empty cell's candidates, plus one question.</p>
+          <pre>r1:  [1234579] [345679] …
+Q: Which empty cells in row 1
+   can hold a 1?</pre>
+          <div class="io-label">Output</div>
+          <p>The answer as JSON.</p>
+          <pre>{"digit":1,
+ "cells":["r1c1","r1c3","r1c4", …]}</pre>
+        </div>
+        <div class="completion">
+          <div class="completion-row"><span>Questions answered exactly</span><b>98.4%</b></div>
+          <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="98.4" aria-label="Stage 1 completion 98.4%"><i style="width:98.4%"></i></div>
+          <div class="completion-note">1,449 of 1,472 questions on unseen puzzles</div>
+        </div>
+      </article>
+
+      <article class="stage current">
+        <div class="stage-head">
+          <span class="stage-num">Stage 2</span>
+          <span class="tag next">In progress</span>
+        </div>
+        <h3>Make one sound deduction</h3>
+        <div class="io">
+          <div class="io-label">Input</div>
+          <p>The labelled board with each empty cell's candidates. Training starts from the Stage 1 model.</p>
+          <pre>r1:  3 [2469] [45] | [2579] …
+r2:  [2569] 7 [158] | …</pre>
+          <div class="io-label">Output</div>
+          <p>One deduction as JSON: technique, witness, and the placements or eliminations it proves.</p>
+          <pre>{"technique":{"kind":"hidden_single"},
+ "placements":[{"cell":20,"digit":8}], …}</pre>
+        </div>
+        <div class="completion">
+          <div class="completion-row"><span>Deductions that are sound</span><b>90.1%</b></div>
+          <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="90.1" aria-label="Stage 2 completion 90.1%"><i style="width:90.1%"></i></div>
+          <div class="completion-note">901 of 1,000 natural solve states (B1, E7), up from 85.5% in v3 · pass mark 95% · isolated fish 39%, claiming still weakest</div>
+        </div>
+      </article>
+
+      <article class="stage">
+        <div class="stage-head">
+          <span class="stage-num">Stage 3</span>
+          <span class="tag next">Started</span>
+        </div>
+        <h3>Solve in a loop, with the validator</h3>
+        <div class="io">
+          <div class="io-label">Input</div>
+          <p>A puzzle's starting board. Then, each turn, the board updated by code after the last accepted step.</p>
+          <div class="io-label">Each turn</div>
+          <p>The model proposes one deduction. The validator rejects unsound ones and the model tries again. Code applies accepted steps and recomputes candidates.</p>
+          <div class="io-label">Output</div>
+          <p>The solved grid and the chain of verified deductions that produced it.</p>
+        </div>
+        <div class="completion">
+          <div class="completion-row"><span>Puzzles solved end to end</span><b>15%</b></div>
+          <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="15" aria-label="Stage 3 completion 15%"><i style="width:15%"></i></div>
+          <div class="completion-note">75 of 500 puzzles with 5 attempts per step (E7; v3: 24) · 50 of 100 singles-only · LFM3 leads at the first attempt (26 vs 22)</div>
+        </div>
+      </article>
+
+      <article class="stage">
+        <div class="stage-head">
+          <span class="stage-num">Stage 4</span>
+          <span class="tag next">Started</span>
+        </div>
+        <h3>Solve in a loop, without the validator</h3>
+        <div class="io">
+          <div class="io-label">Input</div>
+          <p>The same loop as Stage 3: the starting board, then each updated board.</p>
+          <div class="io-label">Each turn</div>
+          <p>Code applies the model's deduction without checking it. One unsound step breaks the board for every later step.</p>
+          <div class="io-label">Output</div>
+          <p>The final grid, compared with the solution only at the end.</p>
+        </div>
+        <div class="completion">
+          <div class="completion-row"><span>Puzzles solved end to end</span><b>15.6%</b></div>
+          <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="15.6" aria-label="Stage 4 completion 15.6%"><i style="width:15.6%"></i></div>
+          <div class="completion-note">78 of 500 with a 5-sample majority vote (E11 LFM3), 66 with one sample · v3: 50</div>
+        </div>
+      </article>
+
+      <article class="stage future">
+        <div class="stage-head">
+          <span class="stage-num">Stage 5</span>
+          <span class="tag">Planned</span>
+        </div>
+        <h3>Free reasoning with a validate tool</h3>
+        <div class="io">
+          <div class="io-label">Input</div>
+          <p>The starting board, and access to a <code>validate</code> tool.</p>
+          <div class="io-label">During reasoning</div>
+          <p>The model reasons in free text and decides when to check itself. A call returns sound or unsound, plus the updated board.</p>
+          <pre>…so 8 must go in r3c3.
+validate({"placements":[{"cell":20,"digit":8}], …})
+→ sound · board updated</pre>
+          <div class="io-label">Output</div>
+          <p>The solved grid at the end of one generation.</p>
+        </div>
+        <div class="completion">
+          <div class="completion-row"><span>Puzzles solved</span><b class="na">—</b></div>
+          <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Stage 5 not started"><i style="width:0%"></i></div>
+          <div class="completion-note">Not started · there are no fixed turns, so the model decides when to call the validator</div>
+        </div>
+      </article>
+
+      <article class="stage future">
+        <div class="stage-head">
+          <span class="stage-num">Stage 6</span>
+          <span class="tag">Goal</span>
+        </div>
+        <h3>Full free reasoning</h3>
+        <div class="io">
+          <div class="io-label">Input</div>
+          <p>The puzzle only. No validator, no tools, no loop.</p>
+          <div class="io-label">During reasoning</div>
+          <p>The model reasons in free text, ideally rewriting the board after each step so it never has to remember the state.</p>
+          <div class="io-label">Output</div>
+          <p>The solved grid, checked only against the solution. This is the sound version of the abandoned one-shot attempt.</p>
+        </div>
+        <div class="completion">
+          <div class="completion-row"><span>Puzzles solved</span><b class="na">—</b></div>
+          <div class="meter" role="meter" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" aria-label="Stage 6 not started"><i style="width:0%"></i></div>
+          <div class="completion-note">Not started · a full solve is about 27–45k tokens; the model's window is 262k</div>
+        </div>
+      </article>
+    </div>
+  </div>
+
+  <section id="snapshots">
+    <div class="wrap">
+      <div class="kicker">Results by stage</div>
+      <h2>Every saved model, broken down by category</h2>
+      <p class="section-intro">One table per stage. Rows are saved models; columns are the categories that stage is scored on, with the overall result on the right. Hover any cell for the exact count. A dot or dash means the result was never measured or not kept, which is not the same as zero.</p>
+      <div class="stage-table">
+      <h3>Before the experiment · one-shot solving</h3>
+      <div class="matrix-wrap"><table class="matrix" id="t-pre"><thead><tr><th scope="col" class="snap-h">Snapshot</th><th scope="col" class=""><span>B1</span>Band 1<small>score 1,000–1,999</small></th><th scope="col" class=""><span>B2</span>Band 2<small>score 2,000–3,999</small></th><th scope="col" class=""><span>B3</span>Band 3<small>score 4,000–7,999</small></th><th scope="col" class=""><span>B4</span>Band 4<small>score 8,000+</small></th><th scope="col" class="ov"><span>All</span>Overall<small>solved</small></th></tr></thead><tbody><tr><th scope="row">Qwen2.5-1.5B base · direct prompt<small>No fine-tuning, 4-bit</small></th><td class="" data-v="0.0000" data-tip="Base, direct prompt · 0 of 25 solved · 4% of outputs parsed as a grid"><span class="cv">0%<small>0 / 25</small></span></td><td class="" data-v="0.0000" data-tip="Base, direct prompt · 0 of 25 solved · 8% of outputs parsed as a grid"><span class="cv">0%<small>0 / 25</small></span></td><td class="" data-v="0.0000" data-tip="Base, direct prompt · 0 of 25 solved · 0% of outputs parsed as a grid"><span class="cv">0%<small>0 / 25</small></span></td><td class="" data-v="0.0000" data-tip="Base, direct prompt · 0 of 25 solved · 8% of outputs parsed as a grid"><span class="cv">0%<small>0 / 25</small></span></td><td class="ov" data-v="0.0000" data-tip="Base, direct prompt · 0 of 100 solved · 5% parsed"><span class="cv">0%<small>0 / 100</small></span></td></tr><tr><th scope="row">Qwen2.5-1.5B base · rules prompt<small>Sudoku rules added to the prompt</small></th><td class="" data-v="0.0000" data-tip="Base, rules prompt · 0 of 25 solved · 16% of outputs parsed as a grid"><span class="cv">0%<small>0 / 25</small></span></td><td class="" data-v="0.0000" data-tip="Base, rules prompt · 0 of 25 solved · 20% of outputs parsed as a grid"><span class="cv">0%<small>0 / 25</small></span></td><td class="" data-v="0.0000" data-tip="Base, rules prompt · 0 of 25 solved · 16% of outputs parsed as a grid"><span class="cv">0%<small>0 / 25</small></span></td><td class="" data-v="0.0000" data-tip="Base, rules prompt · 0 of 25 solved · 12% of outputs parsed as a grid"><span class="cv">0%<small>0 / 25</small></span></td><td class="ov" data-v="0.0000" data-tip="Base, rules prompt · 0 of 100 solved · 16% parsed"><span class="cv">0%<small>0 / 100</small></span></td></tr><tr><th scope="row">Qwen2.5-1.5B one-shot QLoRA<small>12,000 solved grids, 3 epochs</small></th><td class="" data-v="0.0000" data-tip="One-shot QLoRA · 0 of 250 solved · 0% of outputs parsed as a grid"><span class="cv">0%<small>0 / 250</small></span></td><td class="" data-v="0.0000" data-tip="One-shot QLoRA · 0 of 250 solved · 0% of outputs parsed as a grid"><span class="cv">0%<small>0 / 250</small></span></td><td class="" data-v="0.0000" data-tip="One-shot QLoRA · 0 of 250 solved · 0% of outputs parsed as a grid"><span class="cv">0%<small>0 / 250</small></span></td><td class="" data-v="0.0000" data-tip="One-shot QLoRA · 0 of 250 solved · 0% of outputs parsed as a grid"><span class="cv">0%<small>0 / 250</small></span></td><td class="ov" data-v="0.0000" data-tip="One-shot QLoRA · 0 of 1,000 solved · 0% parsed"><span class="cv">0%<small>0 / 1,000</small></span></td></tr></tbody></table></div><p class="stage-table-note">Cells show puzzles solved. Hover for the share of outputs that were even a parseable 81-digit grid. Bands are the generator's solver-search difficulty score.</p>
+      </div>
+
+      <div class="stage-table">
+      <h3>Stage 1 · Read the board</h3>
+      <div class="matrix-wrap"><table class="matrix" id="t-s1"><thead><tr><th scope="col" class="snap-h">Snapshot</th><th scope="col" class="">Cell lookup</th><th scope="col" class="">Coordinates</th><th scope="col" class="">Unit cells</th><th scope="col" class="">Peers</th><th scope="col" class="">Naked-single scan</th><th scope="col" class="">Candidate locations</th><th scope="col" class="ov"><span>All</span>Overall<small>1,472 questions</small></th><th scope="col" class="ov">Task average<small>equal weight</small></th></tr></thead><tbody><tr><th scope="row">Board reader v1 · first attempt<small>Plain grid, 160 steps (~10% of epoch)</small></th><td class="" data-v="98.3696" data-tip="v1 · first attempt · Cell lookup: 362 of 368 exact"><span class="cv">98.4%<small>362 / 368</small></span></td><td class="" data-v="71.4674" data-tip="v1 · first attempt · Coordinates: 263 of 368 exact"><span class="cv">71.5%<small>263 / 368</small></span></td><td class="" data-v="93.4783" data-tip="v1 · first attempt · Unit cells: 172 of 184 exact"><span class="cv">93.5%<small>172 / 184</small></span></td><td class="" data-v="90.2174" data-tip="v1 · first attempt · Peers: 166 of 184 exact"><span class="cv">90.2%<small>166 / 184</small></span></td><td class="" data-v="92.9348" data-tip="v1 · first attempt · Naked-single scan: 171 of 184 exact"><span class="cv">92.9%<small>171 / 184</small></span></td><td class="" data-v="52.1739" data-tip="v1 · first attempt · Candidate locations: 96 of 184 exact"><span class="cv">52.2%<small>96 / 184</small></span></td><td class="ov" data-v="83.5598" data-tip="v1 · first attempt · 1,230 of 1,472 exact"><span class="cv">83.6%<small>1,230 / 1,472</small></span></td><td class="ov" data-v="83.1100" data-tip="v1 · first attempt · mean of the six task rates"><span class="cv">83.1%<small></small></span></td></tr><tr><th scope="row">Board reader v2 · 60% of epoch<small>Labelled grid, new run, checkpoint 952</small></th><td class="" data-v="100.0000" data-tip="v2 · 60% of epoch · Cell lookup: 184 of 184 exact"><span class="cv">100%<small>184 / 184</small></span></td><td class="" data-v="100.0000" data-tip="v2 · 60% of epoch · Coordinates: 368 of 368 exact"><span class="cv">100%<small>368 / 368</small></span></td><td class="" data-v="100.0000" data-tip="v2 · 60% of epoch · Unit cells: 184 of 184 exact"><span class="cv">100%<small>184 / 184</small></span></td><td class="" data-v="100.0000" data-tip="v2 · 60% of epoch · Peers: 184 of 184 exact"><span class="cv">100%<small>184 / 184</small></span></td><td class="" data-v="100.0000" data-tip="v2 · 60% of epoch · Naked-single scan: 184 of 184 exact"><span class="cv">100%<small>184 / 184</small></span></td><td class="" data-v="67.9348" data-tip="v2 · 60% of epoch · Candidate locations: 250 of 368 exact"><span class="cv">67.9%<small>250 / 368</small></span></td><td class="ov" data-v="91.9837" data-tip="v2 · 60% of epoch · 1,354 of 1,472 exact"><span class="cv">92.0%<small>1,354 / 1,472</small></span></td><td class="ov" data-v="94.6600" data-tip="v2 · 60% of epoch · mean of the six task rates"><span class="cv">94.7%<small></small></span></td></tr><tr><th scope="row">Board reader v2 · full epoch<small>Checkpoint 1,586</small></th><td class="" data-v="100.0000" data-tip="v2 · full epoch · Cell lookup: 184 of 184 exact"><span class="cv">100%<small>184 / 184</small></span></td><td class="" data-v="100.0000" data-tip="v2 · full epoch · Coordinates: 368 of 368 exact"><span class="cv">100%<small>368 / 368</small></span></td><td class="" data-v="100.0000" data-tip="v2 · full epoch · Unit cells: 184 of 184 exact"><span class="cv">100%<small>184 / 184</small></span></td><td class="" data-v="100.0000" data-tip="v2 · full epoch · Peers: 184 of 184 exact"><span class="cv">100%<small>184 / 184</small></span></td><td class="" data-v="99.4565" data-tip="v2 · full epoch · Naked-single scan: 183 of 184 exact"><span class="cv">99.5%<small>183 / 184</small></span></td><td class="" data-v="82.3370" data-tip="v2 · full epoch · Candidate locations: 303 of 368 exact"><span class="cv">82.3%<small>303 / 368</small></span></td><td class="ov" data-v="95.5163" data-tip="v2 · full epoch · 1,406 of 1,472 exact"><span class="cv">95.5%<small>1,406 / 1,472</small></span></td><td class="ov" data-v="96.9700" data-tip="v2 · full epoch · mean of the six task rates"><span class="cv">97.0%<small></small></span></td></tr><tr class="current-row"><th scope="row">Board reader v2 + candidate data<small>400 extra steps on candidate locations</small></th><td class="" data-v="100.0000" data-tip="v2 + candidate data · Cell lookup: 184 of 184 exact"><span class="cv">100%<small>184 / 184</small></span></td><td class="" data-v="100.0000" data-tip="v2 + candidate data · Coordinates: 368 of 368 exact"><span class="cv">100%<small>368 / 368</small></span></td><td class="" data-v="100.0000" data-tip="v2 + candidate data · Unit cells: 184 of 184 exact"><span class="cv">100%<small>184 / 184</small></span></td><td class="" data-v="100.0000" data-tip="v2 + candidate data · Peers: 184 of 184 exact"><span class="cv">100%<small>184 / 184</small></span></td><td class="" data-v="99.4565" data-tip="v2 + candidate data · Naked-single scan: 183 of 184 exact"><span class="cv">99.5%<small>183 / 184</small></span></td><td class="" data-v="94.0217" data-tip="v2 + candidate data · Candidate locations: 346 of 368 exact"><span class="cv">94.0%<small>346 / 368</small></span></td><td class="ov" data-v="98.4375" data-tip="v2 + candidate data · 1,449 of 1,472 exact"><span class="cv">98.4%<small>1,449 / 1,472</small></span></td><td class="ov" data-v="98.9100" data-tip="v2 + candidate data · mean of the six task rates"><span class="cv">98.9%<small></small></span></td></tr></tbody></table></div><p class="stage-table-note">Exact-answer rate per task on 42 unseen puzzles. v1 used the plain grid and a different task mix (more cell and coordinate questions, fewer candidate questions), so compare rates rather than counts.</p>
+      </div>
+
+      <div class="stage-table">
+      <h3>Stage 1 detail · candidate locations, the hardest task</h3>
+      <div class="matrix-wrap"><table class="matrix" id="t-s1c"><thead><tr><th scope="col" class="snap-h">Snapshot</th><th scope="col" class="">Empty answer</th><th scope="col" class="">Non-empty answer</th><th scope="col" class="">Box queries</th><th scope="col" class="ov"><span>All</span>Candidate locations</th></tr></thead><tbody><tr><th scope="row">Board reader v1 · first attempt<small></small></th><td class="" data-v="92.2330" data-tip="v1: empty-answer questions"><span class="cv">92.2%<small>95 / 103</small></span></td><td class="" data-v="1.2346" data-tip="v1: non-empty questions · 0 of 25 &#x27;many&#x27; and 1 of 45 &#x27;few&#x27; correct"><span class="cv">1.2%<small>1 / 81</small></span></td><td class="" data-v="46.0317" data-tip="v1: box queries"><span class="cv">46.0%<small>29 / 63</small></span></td><td class="ov" data-v="52.1739" data-tip="v1: all candidate questions"><span class="cv">52.2%<small>96 / 184</small></span></td></tr><tr><th scope="row">Board reader v2 · 60% of epoch<small></small></th><td class="" data-v="84.2391" data-tip="60%: empty-answer questions"><span class="cv">84.2%<small>155 / 184</small></span></td><td class="" data-v="51.6304" data-tip="60%: non-empty questions"><span class="cv">51.6%<small>95 / 184</small></span></td><td class="nr dash" data-tip="Not recorded for this checkpoint">—</td><td class="ov" data-v="67.9348" data-tip="60%: all candidate questions"><span class="cv">67.9%<small>250 / 368</small></span></td></tr><tr><th scope="row">Board reader v2 · full epoch<small></small></th><td class="" data-v="92.3913" data-tip="Full epoch: empty-answer questions"><span class="cv">92.4%<small>170 / 184</small></span></td><td class="" data-v="72.2826" data-tip="Full epoch: non-empty questions"><span class="cv">72.3%<small>133 / 184</small></span></td><td class="" data-v="66.9492" data-tip="Full epoch: 39 of 65 errors were box queries"><span class="cv">66.9%<small>79 / 118</small></span></td><td class="ov" data-v="82.3370" data-tip="Full epoch: all candidate questions"><span class="cv">82.3%<small>303 / 368</small></span></td></tr><tr class="current-row"><th scope="row">Board reader v2 + candidate data<small></small></th><td class="nr dash" data-tip="Not recorded for this checkpoint">—</td><td class="nr dash" data-tip="Not recorded for this checkpoint">—</td><td class="" data-v="93.2203" data-tip="Candidate data: box queries"><span class="cv">93.2%<small>110 / 118</small></span></td><td class="ov" data-v="94.0217" data-tip="Candidate data: all candidate questions"><span class="cv">94.0%<small>346 / 368</small></span></td></tr></tbody></table></div><p class="stage-table-note">The hardest Stage 1 task for every snapshot. v1 almost never got a non-empty answer right (1 of 81). Box queries and non-empty answers drove the errors, so the targeted data focused on them.</p>
+      </div>
+
+      <div class="stage-table">
+      <h3>Stage 2 · Make one sound deduction</h3>
+      <div class="matrix-wrap"><table class="matrix" id="t-s2"><thead><tr><th scope="col" class="snap-h">Snapshot</th><th scope="col" class="">Singles<small>naked &amp; hidden · 100 deductions</small></th><th scope="col" class="">Subsets<small>pairs, triples, quads · 300 deductions</small></th><th scope="col" class="">Pointing &amp; claiming<small>locked candidates · 100 deductions</small></th><th scope="col" class="">Basic fish<small>sizes 2–8 · 594 deductions</small></th><th scope="col" class="ov">JSON parse rate<small>1,094 outputs</small></th><th scope="col" class="ov"><span>All</span>Sound<small>1,094 deductions</small></th></tr></thead><tbody><tr><th scope="row">Deduction SFT · v1 prompt<small>1,678 deductions, plain grid, 3 epochs</small></th><td class="" data-v="1.0000" data-tip="Naked single 1/50, hidden single 0/50 · per-rule split from the earlier dashboard page; source file no longer on disk"><span class="cv">1.0%<small>1 / 100</small></span></td><td class="" data-v="1.0000" data-tip="Hidden triple 1/50, naked quad 2/50, other subsets 0 · from the earlier dashboard page"><span class="cv">1.0%<small>3 / 300</small></span></td><td class="" colspan="2" data-v="0.1441" data-tip="Pointing 0/50; the one sound deduction was claiming or fish, which the surviving record does not separate"><span class="cv">0.14%<small>1 / 694</small></span></td><td class="ov" data-v="100.0000" data-tip="Every output parsed"><span class="cv">100%<small>1,094 / 1,094</small></span></td><td class="ov" data-v="0.4570" data-tip="5 of 1,094 sound · 1 of 1,094 matched the selected target exactly"><span class="cv">0.46%<small>5 / 1,094</small></span></td></tr><tr><th scope="row">Deduction SFT · v2 rulebook prompt<small>Same model, longer prompt at test time only</small></th><td class="" data-v="0.0000" data-tip="No sound deductions"><span class="cv">0%<small>0 / 100</small></span></td><td class="" data-v="0.0000" data-tip="No sound deductions"><span class="cv">0%<small>0 / 300</small></span></td><td class="" data-v="0.0000" data-tip="No sound deductions"><span class="cv">0%<small>0 / 100</small></span></td><td class="" data-v="0.0000" data-tip="No sound deductions"><span class="cv">0%<small>0 / 594</small></span></td><td class="ov" data-v="77.5100" data-tip="Outputs dropped fields or broke the witness nesting"><span class="cv">77.5%<small>of 1,094</small></span></td><td class="ov" data-v="0.0000" data-tip="0 of 1,094 sound"><span class="cv">0%<small>0 / 1,094</small></span></td></tr><tr><th scope="row">Warm-start deduction<small>Board reader → 1,678 deductions, labelled grid</small></th><td class="" colspan="2" data-v="2.5000" data-tip="All 10 sound deductions were singles or subsets; the README does not split them further"><span class="cv">2.5%<small>10 / 400</small></span></td><td class="" data-v="0.0000" data-tip="No sound pointing or claiming deductions"><span class="cv">0%<small>0 / 100</small></span></td><td class="" data-v="0.0000" data-tip="No sound fish deductions"><span class="cv">0%<small>0 / 594</small></span></td><td class="ov" data-v="100.0000" data-tip="Every output parsed"><span class="cv">100%<small>1,094 / 1,094</small></span></td><td class="ov" data-v="0.9141" data-tip="10 of 1,094 sound · best Stage 2 model"><span class="cv">0.91%<small>10 / 1,094</small></span></td></tr><tr class="current-row"><th scope="row">Deduction-v3 · E1<small>64k clean targets, hard mix, warm start, bf16</small></th><td class="" data-v="100.0000" data-tip="100 of 100 sound"><span class="cv">100%<small>100 / 100</small></span></td><td class="" data-v="95.3333" data-tip="286 of 300 sound"><span class="cv">95.3%<small>286 / 300</small></span></td><td class="" data-v="80.0000" data-tip="80 of 100 sound"><span class="cv">80%<small>80 / 100</small></span></td><td class="" data-v="89.8990" data-tip="534 of 594 sound, but V2 accepts any sound deduction and most of these rows also contain a single; on isolated fish states (B2) E1 scores 5.2%"><span class="cv">89.9%<small>534 / 594</small></span></td><td class="ov" data-v="100.0000" data-tip="Every output parsed"><span class="cv">100%<small>1,094 / 1,094</small></span></td><td class="ov" data-v="91.4077" data-tip="1,000 of 1,094 sound · B1 natural states: 85.5%"><span class="cv">91.4%<small>1,000 / 1,094</small></span></td></tr></tbody></table></div><p class="stage-table-note">Held-out benchmark: 1,094 deductions from 401 unseen puzzles, 50 per rule. Any sound deduction counts, not only the selected target. Merged cells are where the surviving record does not separate the families; re-running the evaluation would recover them. This benchmark accepts any sound deduction, and most of its fish, locked and subset rows also contain a single, so its columns overstate the hard techniques. The deduction-v3 benchmark B2 isolates each technique: E1 scores 92% singles, 57% subsets, 19% locked candidates, 5% fish there (<a href="strategy.html#results">details</a>). Deduction-v4 was not run on this benchmark; on B1 its best model (E7) reaches 90.1%, and on B2 96% singles, 72% subsets, 41% locked candidates, 39% fish (<a href="strategy.html#results-v4">details</a>).</p>
+      </div>
+
+      <div class="stage-table">
+      <h3>Stages 3–4 · Solve whole puzzles in a loop</h3>
+      <div class="matrix-wrap"><table class="matrix" id="t-s34"><thead><tr><th colspan="1" class="grp " scope="colgroup"></th><th colspan="4" class="grp " scope="colgroup">Engine techniques today</th><th colspan="6" class="grp beyond" scope="colgroup">Needed to solve any puzzle · not in the engine yet</th><th colspan="1" class="grp ov" scope="colgroup"></th></tr><tr><th scope="col" class="snap-h">Stage</th><th scope="col" class="">Singles<small>naked &amp; hidden</small></th><th scope="col" class="">Subsets<small>pairs, triples, quads</small></th><th scope="col" class="">Pointing &amp; claiming<small>locked candidates</small></th><th scope="col" class="">Basic fish<small>sizes 2–8</small></th><th scope="col" class="beyond">Finned &amp; sashimi fish</th><th scope="col" class="beyond">Wings<small>XY, XYZ, W</small></th><th scope="col" class="beyond">Chains &amp; coloring<small>X-chains, XY-chains, AICs</small></th><th scope="col" class="beyond">Uniqueness<small>unique rectangles, BUG</small></th><th scope="col" class="beyond">Almost locked sets<small>ALS-XZ and kin</small></th><th scope="col" class="beyond">Forcing chains / search<small>last resort</small></th><th scope="col" class="ov"><span>All</span>Overall<small>puzzles solved</small></th></tr></thead><tbody><tr><th scope="row">Stage 3<small>Loop with validator · E1, 4 retries</small></th><td class="" data-v="17.0000" data-tip="Validator loop · puzzles whose hardest technique is singles: 17 of 100 solved"><span class="cv">17%<small>17 / 100</small></span></td><td class="" data-v="6.0000" data-tip="Validator loop · puzzles whose hardest technique is subsets: 6 of 100 solved"><span class="cv">6%<small>6 / 100</small></span></td><td class="" data-v="1.0000" data-tip="Validator loop · puzzles whose hardest technique is locked candidates: 1 of 100 solved"><span class="cv">1%<small>1 / 100</small></span></td><td class="" data-v="0.0000" data-tip="Validator loop · puzzles whose hardest technique is basic fish: 0 of 100 solved"><span class="cv">0%<small>0 / 100</small></span></td><td class="beyond" colspan="6" data-v="0.0000" data-tip="Validator loop · puzzles needing a technique beyond the engine (any of these six): 0 of 100 solved"><span class="cv">0%<small>0 / 100 · any beyond technique</small></span></td><td class="ov" data-v="4.8000" data-tip="Validator loop · E1 adapter · 24 of 500 solved"><span class="cv">4.8%<small>24 / 500</small></span></td></tr><tr><th scope="row">Stage 4<small>Loop without validator · E1</small></th><td class="" data-v="20.0000" data-tip="Free loop · puzzles whose hardest technique is singles: 20 of 100 solved"><span class="cv">20%<small>20 / 100</small></span></td><td class="" data-v="11.0000" data-tip="Free loop · puzzles whose hardest technique is subsets: 11 of 100 solved"><span class="cv">11%<small>11 / 100</small></span></td><td class="" data-v="6.0000" data-tip="Free loop · puzzles whose hardest technique is locked candidates: 6 of 100 solved"><span class="cv">6%<small>6 / 100</small></span></td><td class="" data-v="2.0000" data-tip="Free loop · puzzles whose hardest technique is basic fish: 2 of 100 solved"><span class="cv">2%<small>2 / 100</small></span></td><td class="beyond" colspan="6" data-v="11.0000" data-tip="Free loop · puzzles needing a technique beyond the engine (any of these six): 11 of 100 solved"><span class="cv">11%<small>11 / 100 · any beyond technique</small></span></td><td class="ov" data-v="10.0000" data-tip="Free loop · E1 adapter · 50 of 500 solved"><span class="cv">10%<small>50 / 500</small></span></td></tr><tr class="current-row"><th scope="row">Stage 3 · v4<small>Loop with validator · E7 Qwen, 4 retries</small></th><td class="" data-v="50.0000" data-tip="Validator loop · E7 adapter · puzzles whose hardest technique is singles: 50 of 100 solved"><span class="cv">50%<small>50 / 100</small></span></td><td class="" data-v="12.0000" data-tip="Validator loop · E7 adapter · puzzles whose hardest technique is subsets: 12 of 100 solved"><span class="cv">12%<small>12 / 100</small></span></td><td class="" data-v="7.0000" data-tip="Validator loop · E7 adapter · puzzles whose hardest technique is locked candidates: 7 of 100 solved"><span class="cv">7%<small>7 / 100</small></span></td><td class="" data-v="5.0000" data-tip="Validator loop · E7 adapter · puzzles whose hardest technique is basic fish: 5 of 100 solved"><span class="cv">5%<small>5 / 100</small></span></td><td class="beyond" colspan="6" data-v="1.0000" data-tip="Validator loop · E7 adapter · puzzles needing a technique beyond the engine (any of these six): 1 of 100 solved"><span class="cv">1%<small>1 / 100 · any beyond technique</small></span></td><td class="ov" data-v="15.0000" data-tip="Validator loop · E7 adapter · 75 of 500 solved"><span class="cv">15%<small>75 / 500</small></span></td></tr><tr class="current-row"><th scope="row">Stage 4 · v4<small>Loop without validator · E11 LFM3</small></th><td class="" data-v="31.0000" data-tip="Free loop · E11 adapter · puzzles whose hardest technique is singles: 31 of 100 solved"><span class="cv">31%<small>31 / 100</small></span></td><td class="" data-v="11.0000" data-tip="Free loop · E11 adapter · puzzles whose hardest technique is subsets: 11 of 100 solved"><span class="cv">11%<small>11 / 100</small></span></td><td class="" data-v="9.0000" data-tip="Free loop · E11 adapter · puzzles whose hardest technique is locked candidates: 9 of 100 solved"><span class="cv">9%<small>9 / 100</small></span></td><td class="" data-v="7.0000" data-tip="Free loop · E11 adapter · puzzles whose hardest technique is basic fish: 7 of 100 solved"><span class="cv">7%<small>7 / 100</small></span></td><td class="beyond" colspan="6" data-v="8.0000" data-tip="Free loop · E11 adapter · puzzles needing a technique beyond the engine (any of these six): 8 of 100 solved"><span class="cv">8%<small>8 / 100 · any beyond technique</small></span></td><td class="ov" data-v="13.2000" data-tip="Free loop · E11 adapter · 66 of 500 solved"><span class="cv">13.2%<small>66 / 500</small></span></td></tr><tr class="current-row"><th scope="row">Stage 4 · v4 + vote<small>Free loop, 5-sample majority vote · E11 LFM3</small></th><td class="" data-v="37.0000" data-tip="Free loop with majority vote · E11 adapter · puzzles whose hardest technique is singles: 37 of 100 solved"><span class="cv">37%<small>37 / 100</small></span></td><td class="" data-v="13.0000" data-tip="Free loop with majority vote · E11 adapter · puzzles whose hardest technique is subsets: 13 of 100 solved"><span class="cv">13%<small>13 / 100</small></span></td><td class="" data-v="10.0000" data-tip="Free loop with majority vote · E11 adapter · puzzles whose hardest technique is locked candidates: 10 of 100 solved"><span class="cv">10%<small>10 / 100</small></span></td><td class="" data-v="8.0000" data-tip="Free loop with majority vote · E11 adapter · puzzles whose hardest technique is basic fish: 8 of 100 solved"><span class="cv">8%<small>8 / 100</small></span></td><td class="beyond" colspan="6" data-v="10.0000" data-tip="Free loop with majority vote · E11 adapter · puzzles needing a technique beyond the engine (any of these six): 10 of 100 solved"><span class="cv">10%<small>10 / 100 · any beyond technique</small></span></td><td class="ov" data-v="15.6000" data-tip="Free loop with majority vote · E11 adapter · 78 of 500 solved"><span class="cv">15.6%<small>78 / 500</small></span></td></tr></tbody></table></div><p class="stage-table-note">Each column groups puzzles by the hardest technique they require, and cells show the share of those puzzles solved end to end (100 puzzles per group, the same 500 puzzles in v3 and v4; the beyond group is not split by technique). The four engine families finish 57% of trace puzzles; the rest need at least one technique on the right. The model can only learn those once the engine can generate and verify them.</p>
+      </div>
+
+      <div class="stage-table">
+      <h3>Stages 5–6 · Solve whole puzzles by free reasoning</h3>
+      <div class="matrix-wrap"><table class="matrix" id="t-s56"><thead><tr><th scope="col" class="snap-h">Stage</th><th scope="col" class=""><span>B1</span>Band 1<small>score 1,000–1,999</small></th><th scope="col" class=""><span>B2</span>Band 2<small>score 2,000–3,999</small></th><th scope="col" class=""><span>B3</span>Band 3<small>score 4,000–7,999</small></th><th scope="col" class=""><span>B4</span>Band 4<small>score 8,000+</small></th><th scope="col" class="ov"><span>All</span>Overall<small>solved</small></th></tr></thead><tbody><tr><th scope="row">Stage 5 · Free reasoning with a validate tool<small>Model decides when to check itself</small></th><td class="nr notrun">Not run</td><td class="nr notrun">Not run</td><td class="nr notrun">Not run</td><td class="nr notrun">Not run</td><td class="nr notrun ov">Not run</td></tr><tr><th scope="row">Stage 6 · Full free reasoning<small>The sound version of one-shot solving</small></th><td class="nr notrun">Not run</td><td class="nr notrun">Not run</td><td class="nr notrun">Not run</td><td class="nr notrun">Not run</td><td class="nr notrun ov">Not run</td></tr></tbody></table></div><p class="stage-table-note">Free reasoning has no fixed technique labels, so these stages use the same difficulty bands as the one-shot attempt.</p>
+      </div>
+    </div>
+  </section>
+</main>
+
+
+<script>
+(() => {
+  // ---------- theme toggle ----------
+  const root = document.documentElement;
+  const btn = document.getElementById('themeBtn');
+  const sysDark = () => matchMedia('(prefers-color-scheme: dark)').matches;
+  btn.addEventListener('click', () => {
+    const cur = root.dataset.theme || (sysDark() ? 'dark' : 'light');
+    root.dataset.theme = cur === 'dark' ? 'light' : 'dark';
+  });
+
+  // ---------- snapshot matrix: tint + tooltips ----------
+  (function matrix() {
+    const tip = document.createElement('div');
+    tip.className = 'tooltip'; tip.id = 'matrix-tip'; tip.setAttribute('role', 'status');
+    document.body.appendChild(tip);
+    document.querySelectorAll('table.matrix').forEach(tbl => {
+    const hr = tbl.tHead.rows[tbl.tHead.rows.length - 1];
+    const heads = [...hr.cells].map(h => h.innerText.replace(/\n/g, ' · '));
+    tbl.querySelectorAll('td').forEach(td => {
+      if (td.dataset.v !== undefined) {
+        td.style.setProperty('--v', Math.max(0, Math.min(1, parseFloat(td.dataset.v) / 100)));
+        if (!td.querySelector('.cv')) td.innerHTML = `<span class="cv">${td.textContent}</span>`;
+      }
+      if (!td.dataset.tip) return;
+      td.tabIndex = 0;
+      const row = td.parentElement.querySelector('th').firstChild.textContent.trim();
+      let ci = 0; for (const c of td.parentElement.cells) { if (c === td) break; ci += c.colSpan; }
+      const col = heads.slice(ci, ci + td.colSpan).map(h => h.split(' · ')[0]).join(' + ') + (td.colSpan > 1 ? '' : heads[ci].slice(heads[ci].split(' · ')[0].length));
+      const show = () => {
+        tip.innerHTML = `<div class="t">${row}</div><div style="color:var(--text-secondary);margin-bottom:3px">${col}</div><div>${td.dataset.tip}</div>`;
+        tip.style.maxWidth = '280px';
+        tip.classList.add('show');
+        const r = td.getBoundingClientRect();
+        let left = r.right + 10;
+        if (left + tip.offsetWidth > window.innerWidth - 8) left = r.left - tip.offsetWidth - 10;
+        tip.style.left = Math.max(8, left) + 'px';
+        tip.style.top = Math.max(8, r.top + r.height / 2 - tip.offsetHeight / 2) + 'px';
+      };
+      const hide = () => tip.classList.remove('show');
+      td.addEventListener('mouseenter', show); td.addEventListener('focus', show);
+      td.addEventListener('mouseleave', hide); td.addEventListener('blur', hide);
+    });
+    });
+  })();
+
+})();
+</script>
+</body>
+</html>

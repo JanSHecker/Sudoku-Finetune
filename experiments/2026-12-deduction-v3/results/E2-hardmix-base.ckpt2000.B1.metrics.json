@@ -1,0 +1,146 @@
+{
+  "schema": "sudoku-deduction-metrics-v1",
+  "precision": "bf16",
+  "dataset": "artifacts/datasets/deduction-v3/bench-natural.jsonl",
+  "dataset_sha256": "db472efff17b49ee5664148e633d56ea9b29edbcb661a9022698bb594c035763",
+  "predictions": "artifacts/results/deduction-v3/E2-hardmix-base.ckpt2000.B1.predictions.jsonl",
+  "provider": "local",
+  "model_id": "Qwen/Qwen3.5-2B",
+  "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "adapter": "artifacts/checkpoints/deduction-v3/E2-hardmix-base/checkpoint-2000",
+  "system_prompt": "You are a Sudoku deduction engine. Identify one logically sound deduction from the supplied state. Do not guess or provide a final solution. Return only the requested JSON deduction.",
+  "system_prompt_file": null,
+  "examples": 1000,
+  "elapsed_seconds": 248.9777701459825,
+  "peak_memory_allocated_mib": 5706.24658203125,
+  "overall": {
+    "count": 1000,
+    "parse_rate": 0.997,
+    "sound_deduction_rate": 0.686,
+    "valid_deduction_rate": 0.686,
+    "valid_rule_rate": 0.686,
+    "exact_target_rate": 0.618,
+    "mean_generation_seconds": 7.59844493830204
+  },
+  "by_rule": {
+    "claiming": {
+      "count": 9,
+      "parse_rate": 0.8888888888888888,
+      "sound_deduction_rate": 0.0,
+      "valid_deduction_rate": 0.0,
+      "valid_rule_rate": 0.0,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 7.050622066896823
+    },
+    "fish_2_row": {
+      "count": 1,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.0,
+      "valid_deduction_rate": 0.0,
+      "valid_rule_rate": 0.0,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 5.96730081550777
+    },
+    "hidden_pair": {
+      "count": 12,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.0,
+      "valid_deduction_rate": 0.0,
+      "valid_rule_rate": 0.0,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 8.656464175942043
+    },
+    "hidden_single": {
+      "count": 343,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.36443148688046645,
+      "valid_deduction_rate": 0.36443148688046645,
+      "valid_rule_rate": 0.36443148688046645,
+      "exact_target_rate": 0.17201166180758018,
+      "mean_generation_seconds": 7.71196140176766
+    },
+    "hidden_triple": {
+      "count": 1,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.0,
+      "valid_deduction_rate": 0.0,
+      "valid_rule_rate": 0.0,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 7.21291283890605
+    },
+    "naked_pair": {
+      "count": 32,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.15625,
+      "valid_deduction_rate": 0.15625,
+      "valid_rule_rate": 0.15625,
+      "exact_target_rate": 0.09375,
+      "mean_generation_seconds": 6.70168107576319
+    },
+    "naked_single": {
+      "count": 555,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 1.0,
+      "valid_deduction_rate": 1.0,
+      "valid_rule_rate": 1.0,
+      "exact_target_rate": 1.0,
+      "mean_generation_seconds": 7.492162627045501
+    },
+    "naked_triple": {
+      "count": 2,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.5,
+      "valid_deduction_rate": 0.5,
+      "valid_rule_rate": 0.5,
+      "exact_target_rate": 0.5,
+      "mean_generation_seconds": 6.5639198971912265
+    },
+    "pointing": {
+      "count": 45,
+      "parse_rate": 0.9555555555555556,
+      "sound_deduction_rate": 0.0,
+      "valid_deduction_rate": 0.0,
+      "valid_rule_rate": 0.0,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 8.599931175530784
+    }
+  },
+  "by_category": {
+    "fish": {
+      "count": 1,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.0,
+      "valid_deduction_rate": 0.0,
+      "valid_rule_rate": 0.0,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 5.96730081550777
+    },
+    "locked": {
+      "count": 54,
+      "parse_rate": 0.9444444444444444,
+      "sound_deduction_rate": 0.0,
+      "valid_deduction_rate": 0.0,
+      "valid_rule_rate": 0.0,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 8.341712990758458
+    },
+    "single": {
+      "count": 898,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.7572383073496659,
+      "valid_deduction_rate": 0.7572383073496659,
+      "valid_rule_rate": 0.7572383073496659,
+      "exact_target_rate": 0.6837416481069042,
+      "mean_generation_seconds": 7.576116947457194
+    },
+    "subset": {
+      "count": 47,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.1276595744680851,
+      "valid_deduction_rate": 0.1276595744680851,
+      "valid_rule_rate": 0.1276595744680851,
+      "exact_target_rate": 0.0851063829787234,
+      "mean_generation_seconds": 7.2057897270003215
+    }
+  }
+}

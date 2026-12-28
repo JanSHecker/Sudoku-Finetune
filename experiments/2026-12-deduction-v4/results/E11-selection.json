@@ -1,0 +1,19 @@
+{
+  "winner": "E11b",
+  "trials": [
+    {
+      "name": "E11a",
+      "learning_rate": 0.0001,
+      "stable": true,
+      "eval_loss": 0.05168059840798378,
+      "sound": 0.48627450980392156,
+      "hidden": 0.6518518518518519,
+      "evidence": 0.6490196078431373
+    }
+  ],
+  "step": 1500,
+  "validation_count": 510,
+  "hidden_count": 135,
+  "manual": true,
+  "note": "Set by hand on user request (2026-12-18): E11b (2e-4) continues to 6000 without its own validation; E11c not run."
+}

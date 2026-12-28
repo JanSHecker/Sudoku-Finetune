@@ -1,0 +1,234 @@
+{
+  "schema": "sudoku-deduction-metrics-v1",
+  "precision": "bf16",
+  "dataset": "artifacts/datasets/validation/deduction/sudoku-deduction-benchmark-v2.jsonl",
+  "dataset_sha256": "b82b85b5fe2124afc5c3a3ce51bd1fa5ccd19e4b41998efd28737e8770859f6d",
+  "predictions": "artifacts/results/deduction-v3/E1-hardmix-warm.V2.predictions.jsonl",
+  "provider": "local",
+  "model_id": "Qwen/Qwen3.5-2B",
+  "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "adapter": "artifacts/checkpoints/deduction-v3/E1-hardmix-warm",
+  "system_prompt": "You are a Sudoku deduction engine. Identify one logically sound deduction from the supplied state. Do not guess or provide a final solution. Return only the requested JSON deduction.",
+  "system_prompt_file": null,
+  "examples": 1094,
+  "elapsed_seconds": 229.1672977982089,
+  "peak_memory_allocated_mib": 5742.02783203125,
+  "overall": {
+    "count": 1094,
+    "parse_rate": 1.0,
+    "sound_deduction_rate": 0.9140767824497258,
+    "valid_deduction_rate": 0.9140767824497258,
+    "valid_rule_rate": 0.9140767824497258,
+    "exact_target_rate": 0.01736745886654479,
+    "mean_generation_seconds": 6.424058233193672
+  },
+  "by_rule": {
+    "claiming": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.86,
+      "valid_deduction_rate": 0.86,
+      "valid_rule_rate": 0.86,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.55078633626923
+    },
+    "fish_2_column": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.96,
+      "valid_deduction_rate": 0.96,
+      "valid_rule_rate": 0.96,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.227197511959821
+    },
+    "fish_2_row": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.9,
+      "valid_deduction_rate": 0.9,
+      "valid_rule_rate": 0.9,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.429470707755536
+    },
+    "fish_3_column": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.88,
+      "valid_deduction_rate": 0.88,
+      "valid_rule_rate": 0.88,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 5.8201372903026645
+    },
+    "fish_3_row": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.82,
+      "valid_deduction_rate": 0.82,
+      "valid_rule_rate": 0.82,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 5.612510022390634
+    },
+    "fish_4_column": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.96,
+      "valid_deduction_rate": 0.96,
+      "valid_rule_rate": 0.96,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 7.401260662917048
+    },
+    "fish_4_row": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.86,
+      "valid_deduction_rate": 0.86,
+      "valid_rule_rate": 0.86,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.373016252275557
+    },
+    "fish_5_column": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.9,
+      "valid_deduction_rate": 0.9,
+      "valid_rule_rate": 0.9,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 5.889466586709022
+    },
+    "fish_5_row": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.86,
+      "valid_deduction_rate": 0.86,
+      "valid_rule_rate": 0.86,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.3643972944095735
+    },
+    "fish_6_column": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.98,
+      "valid_deduction_rate": 0.98,
+      "valid_rule_rate": 0.98,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.016610101182014
+    },
+    "fish_6_row": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.94,
+      "valid_deduction_rate": 0.94,
+      "valid_rule_rate": 0.94,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 5.968780837338418
+    },
+    "fish_7_column": {
+      "count": 43,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.9069767441860465,
+      "valid_deduction_rate": 0.9069767441860465,
+      "valid_rule_rate": 0.9069767441860465,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.569053621681104
+    },
+    "fish_7_row": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.82,
+      "valid_deduction_rate": 0.82,
+      "valid_rule_rate": 0.82,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 7.244547034855932
+    },
+    "fish_8_column": {
+      "count": 1,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 1.0,
+      "valid_deduction_rate": 1.0,
+      "valid_rule_rate": 1.0,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.264634166844189
+    },
+    "hidden_pair": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.92,
+      "valid_deduction_rate": 0.92,
+      "valid_rule_rate": 0.92,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.03240672826767
+    },
+    "hidden_quad": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.96,
+      "valid_deduction_rate": 0.96,
+      "valid_rule_rate": 0.96,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.606499979048968
+    },
+    "hidden_single": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 1.0,
+      "valid_deduction_rate": 1.0,
+      "valid_rule_rate": 1.0,
+      "exact_target_rate": 0.04,
+      "mean_generation_seconds": 6.594295300338417
+    },
+    "hidden_triple": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.96,
+      "valid_deduction_rate": 0.96,
+      "valid_rule_rate": 0.96,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.917103713527322
+    },
+    "naked_pair": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.96,
+      "valid_deduction_rate": 0.96,
+      "valid_rule_rate": 0.96,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 5.85485696144402
+    },
+    "naked_quad": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.94,
+      "valid_deduction_rate": 0.94,
+      "valid_rule_rate": 0.94,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 6.117927875798196
+    },
+    "naked_single": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 1.0,
+      "valid_deduction_rate": 1.0,
+      "valid_rule_rate": 1.0,
+      "exact_target_rate": 0.34,
+      "mean_generation_seconds": 6.247791431192309
+    },
+    "naked_triple": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.98,
+      "valid_deduction_rate": 0.98,
+      "valid_rule_rate": 0.98,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 7.124587246831506
+    },
+    "pointing": {
+      "count": 50,
+      "parse_rate": 1.0,
+      "sound_deduction_rate": 0.74,
+      "valid_deduction_rate": 0.74,
+      "valid_rule_rate": 0.74,
+      "exact_target_rate": 0.0,
+      "mean_generation_seconds": 7.390065469481051
+    }
+  }
+}

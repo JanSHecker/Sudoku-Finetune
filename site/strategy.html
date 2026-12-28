@@ -1,0 +1,605 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deduction-v3 strategy · Sudoku fine-tuning</title>
+<style>
+  :root {
+    color-scheme: light;
+    --page: #f9f9f9; --surface-1: #ffffff; --surface-2: #f2f2f2;
+    --text-primary: #191919; --text-secondary: #666666;
+    --grid: #e7e7e7; --axis: #c2c2c2; --border: rgba(11,11,11,0.10);
+    --accent: #257de0;
+    --series-1: #257de0; --series-2: #f47230; --series-3: #00b894; --series-4: #f2a600;
+    --wash-1: rgba(37,125,224,0.10);
+    --good: #006c10; --critical: #dc3c3d; --warning: #fbb315;
+    --shadow: 0 1px 2px rgba(0,0,0,.04), 0 8px 24px rgba(0,0,0,.05);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:where(:not([data-theme="light"])) {
+      color-scheme: dark;
+      --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222;
+      --text-primary: #efefef; --text-secondary: #9c9c9c;
+      --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+      --accent: #338ced;
+      --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+      --wash-1: rgba(51,140,237,0.12); --good: #53c556; --shadow: none;
+    }
+  }
+  :root[data-theme="dark"] {
+    color-scheme: dark;
+    --page: #0b0b0b; --surface-1: #191919; --surface-2: #222222;
+    --text-primary: #efefef; --text-secondary: #9c9c9c;
+    --grid: #303030; --axis: #474747; --border: rgba(255,255,255,0.10);
+    --accent: #338ced;
+    --series-1: #338ced; --series-2: #e76624; --series-3: #00a888; --series-4: #d28e05;
+    --wash-1: rgba(51,140,237,0.12); --good: #53c556; --shadow: none;
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body { margin: 0; background: var(--page); color: var(--text-primary);
+         font: 16px/1.6 system-ui, -apple-system, "Segoe UI", sans-serif; -webkit-font-smoothing: antialiased; }
+  a { color: var(--accent); }
+  code { font-family: ui-monospace, "Cascadia Mono", Consolas, monospace; font-size: .86em;
+         background: var(--surface-2); padding: 0 4px; border-radius: 4px; }
+  .wrap { max-width: 1040px; margin: 0 auto; padding: 0 28px; }
+
+  header.top { position: sticky; top: 0; z-index: 20; border-bottom: 1px solid var(--border);
+               background: color-mix(in srgb, var(--page) 88%, transparent); backdrop-filter: blur(10px); }
+  header.top .wrap { display: flex; align-items: center; gap: 22px; height: 58px; }
+  .brand { display: flex; align-items: center; gap: 10px; font-weight: 650; }
+  .brand-grid { display: grid; grid-template-columns: repeat(3, 6px); gap: 2px; }
+  .brand-grid i { width: 6px; height: 6px; border-radius: 1.5px; background: var(--axis); }
+  .brand-grid i.on { background: var(--accent); }
+  nav.links { display: flex; gap: 18px; margin-left: auto; font-size: .88rem; }
+  nav.links a { color: var(--text-secondary); text-decoration: none; }
+  nav.links a:hover { color: var(--text-primary); }
+  .theme-btn { border: 1px solid var(--border); background: var(--surface-1); color: var(--text-primary);
+               border-radius: 8px; padding: 5px 10px; font: inherit; font-size: .85rem; cursor: pointer; }
+
+  .hero { padding: 64px 0 28px; }
+  .kicker { font-size: .8rem; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--text-secondary); }
+  h1 { font-size: clamp(2rem, 4.2vw, 2.9rem); line-height: 1.12; letter-spacing: -.025em; margin: 12px 0 18px; max-width: 800px; }
+  .lede { font-size: 1.12rem; color: var(--text-secondary); max-width: 740px; margin: 0; }
+
+  section { padding: 44px 0 8px; }
+  h2 { font-size: 1.55rem; letter-spacing: -.015em; margin: 0 0 6px; }
+  .num { color: var(--accent); font-weight: 700; margin-right: 8px; }
+  .intro { color: var(--text-secondary); margin: 0 0 22px; max-width: 760px; }
+  h3 { margin: 0 0 6px; font-size: 1.05rem; }
+
+  .card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 14px; padding: 20px 22px; box-shadow: var(--shadow); }
+  .grid2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 16px; }
+  .grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; }
+  .grid4 { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .card p { margin: 6px 0 0; font-size: .93rem; color: var(--text-secondary); }
+  .card p strong { color: var(--text-primary); }
+  .tag { display: inline-block; font-size: .72rem; font-weight: 650; letter-spacing: .06em; text-transform: uppercase;
+         padding: 2px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-secondary); }
+  .tag.bad { color: var(--critical); border-color: color-mix(in srgb, var(--critical) 40%, transparent); }
+  .tag.fix { color: var(--good); border-color: color-mix(in srgb, var(--good) 40%, transparent); }
+  .big { font-size: 2.1rem; font-weight: 700; letter-spacing: -.03em; line-height: 1.1; margin-top: 8px; }
+  .big small { font-size: .9rem; font-weight: 500; color: var(--text-secondary); letter-spacing: 0; }
+
+  /* example state */
+  .example { display: grid; grid-template-columns: auto 1fr; gap: 22px; align-items: center; }
+  .mini { display: grid; grid-template-columns: repeat(9, 22px); grid-template-rows: repeat(9, 22px);
+          border: 2px solid var(--text-secondary); border-radius: 4px; overflow: hidden; }
+  .mini i { border-right: 1px solid var(--grid); border-bottom: 1px solid var(--grid); font-style: normal;
+            font-size: .7rem; display: flex; align-items: center; justify-content: center; color: var(--text-secondary); }
+  .mini i:nth-child(9n+3), .mini i:nth-child(9n+6) { border-right: 2px solid var(--text-secondary); }
+  .mini i:nth-child(n+19):nth-child(-n+27), .mini i:nth-child(n+46):nth-child(-n+54) { border-bottom: 2px solid var(--text-secondary); }
+  .mini i.s { background: color-mix(in srgb, var(--series-1) 28%, transparent); color: var(--text-primary); font-weight: 650; }
+  .mini i.f { background: color-mix(in srgb, var(--series-4) 34%, transparent); }
+  .verdict { font-size: .93rem; }
+  .verdict div { padding: 8px 12px; border-radius: 8px; background: var(--surface-2); margin-top: 8px; }
+
+  /* stacked mix bars */
+  .legend { display: flex; flex-wrap: wrap; gap: 16px; font-size: .85rem; color: var(--text-secondary); margin: 0 0 14px; }
+  .legend span { display: inline-flex; align-items: center; gap: 7px; }
+  .legend i { width: 12px; height: 12px; border-radius: 3px; display: inline-block; }
+  .mixrow { display: grid; grid-template-columns: 150px 1fr; gap: 14px; align-items: center; margin: 10px 0; }
+  .mixrow .lab { font-size: .9rem; font-weight: 600; }
+  .mixrow .lab small { display: block; font-weight: 400; color: var(--text-secondary); font-size: .78rem; }
+  .bar { display: flex; height: 30px; gap: 2px; }
+  .bar b { position: relative; height: 100%; min-width: 3px; display: flex; align-items: center; justify-content: center;
+           font-size: .76rem; font-weight: 600; color: #fff; cursor: default; }
+  .bar b:first-child { border-radius: 4px 0 0 4px; }
+  .bar b:last-child { border-radius: 0 4px 4px 0; }
+  .bar b.out::after { content: attr(data-l); position: absolute; left: calc(100% + 6px); color: var(--text-secondary); white-space: nowrap; font-weight: 500; }
+  .c1 { background: var(--series-1); } .c2 { background: var(--series-2); } .c3 { background: var(--series-3); } .c4 { background: var(--series-4); }
+  .note { font-size: .82rem; color: var(--text-secondary); margin-top: 10px; }
+
+  /* funnel */
+  .funnel { display: grid; grid-template-columns: repeat(4, 1fr); gap: 0; margin-top: 4px; }
+  .funnel div { padding: 16px 18px; border: 1px solid var(--border); background: var(--surface-1); }
+  .funnel div:first-child { border-radius: 14px 0 0 14px; }
+  .funnel div:last-child { border-radius: 0 14px 14px 0; border-color: color-mix(in srgb, var(--series-4) 60%, transparent); }
+  .funnel b { display: block; font-size: 1.45rem; letter-spacing: -.02em; }
+  .funnel span { font-size: .84rem; color: var(--text-secondary); }
+
+  table { width: 100%; border-collapse: collapse; font-size: .9rem; }
+  th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--grid); vertical-align: top; }
+  th { font-size: .76rem; letter-spacing: .05em; text-transform: uppercase; color: var(--text-secondary); font-weight: 650; }
+  td.id { font-weight: 700; white-space: nowrap; }
+  tr.main td { background: var(--wash-1); }
+  td small { color: var(--text-secondary); }
+
+  /* compounding */
+  .comp { display: grid; grid-template-columns: 110px 1fr 70px; gap: 12px; align-items: center; margin: 8px 0; font-size: .9rem; }
+  .track { height: 14px; background: var(--surface-2); border-radius: 4px; overflow: hidden; }
+  .track b { display: block; height: 100%; background: var(--series-1); border-radius: 0 4px 4px 0; }
+  .track b.c2 { background: var(--series-2); }
+  #b2 .comp, #loops .comp, #sparse .comp { grid-template-columns: 70px 1fr 56px; margin: 4px 0; }
+  #loops .comp:nth-child(2n) { margin-bottom: 10px; }
+  .comp .v { text-align: right; font-variant-numeric: tabular-nums; font-weight: 600; }
+
+  /* lanes */
+  .lanes { position: relative; }
+  .lane { display: grid; grid-template-columns: 90px 1fr; gap: 12px; align-items: center; margin: 10px 0; }
+  .lane .name { font-size: .82rem; font-weight: 650; color: var(--text-secondary); text-transform: uppercase; letter-spacing: .05em; }
+  .row { display: flex; gap: 2px; height: 34px; }
+  .row span { display: flex; align-items: center; justify-content: center; font-size: .72rem; font-weight: 600; border-radius: 4px;
+              color: var(--text-primary); background: var(--surface-2); border: 1px solid var(--border); overflow: hidden; white-space: nowrap; }
+  .row span.t { background: color-mix(in srgb, var(--series-1) 26%, var(--surface-1)); }
+  .row span.e { background: color-mix(in srgb, var(--series-3) 26%, var(--surface-1)); }
+  .row span.l { background: color-mix(in srgb, var(--series-2) 26%, var(--surface-1)); }
+  .rules li { margin: 8px 0; }
+  .rules b { font-weight: 650; }
+  footer { padding: 40px 0 60px; color: var(--text-secondary); font-size: .85rem; }
+
+  .tooltip { position: fixed; pointer-events: none; z-index: 50; background: var(--surface-1); color: var(--text-primary);
+             border: 1px solid var(--border); border-radius: 8px; padding: 6px 10px; font-size: .82rem; box-shadow: var(--shadow); display: none; }
+
+  @media (max-width: 860px) {
+    .grid2, .grid3, .grid4, .funnel { grid-template-columns: 1fr; }
+    .funnel div { border-radius: 0 !important; }
+    .example { grid-template-columns: 1fr; }
+    .mixrow { grid-template-columns: 1fr; }
+    nav.links { display: none; }
+  }
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="wrap">
+    <div class="brand"><span class="brand-grid"><i class="on"></i><i></i><i></i><i></i><i class="on"></i><i></i><i></i><i></i><i class="on"></i></span>Deduction-v3 strategy</div>
+    <nav class="links">
+      <a href="#problem">Problem</a><a href="#fix">Fix</a><a href="#data">Data</a><a href="#bench">Benchmarks</a>
+      <a href="#experiments">Experiments</a><a href="#gpu">GPU</a><a href="#results">v3 results</a><a href="#results-v4"><strong>v4 results</strong></a><a href="index.html">Progress site</a>
+    </nav>
+    <button class="theme-btn" id="theme">Theme</button>
+  </div>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <div class="kicker">Plan prepared 12 Dec 2026 · results added 13 Dec 2026</div>
+    <h1>Teach one consistent deduction per state, and measure each technique on its own.</h1>
+    <p class="lede">Stage 1 works: the model reads the board at 98.4%. Stage 2, producing one sound deduction, is stuck
+      below 1%. The two causes turned out to be our data and our benchmark, not the model or the fish technique.
+      This page explains the diagnosis, the fix, and the experiments that will run on a rented RTX 5090.</p>
+    <div class="card" style="margin-top:22px;border-color:color-mix(in srgb,var(--accent) 45%,transparent)">
+      <span class="tag fix">Update · 13 Dec</span>
+      <p style="margin-top:8px">The run finished: 62 of 62 jobs, none failed. Sound deductions on natural states went from
+        <strong>4.0% to 85.5%</strong>, and the best adapter now solves <strong>24 of 500</strong> whole puzzles with the
+        validator (50 without it), against 0 before. <a href="#results">Jump to the results.</a> <b>Update 18 Dec:</b> the follow-up v4 run reaches 90.1% per step and 75/500 with the validator, 78/500 without (<a href="#results-v4">v4 results</a>).</p>
+    </div>
+  </div>
+
+  <!-- 1 ----------------------------------------------------------------------- -->
+  <section id="problem">
+    <h2><span class="num">1</span>What went wrong</h2>
+    <p class="intro">Two problems compounded. Neither shows up in the headline numbers, which is why they went unnoticed.</p>
+    <div class="grid2">
+      <div class="card">
+        <span class="tag bad">Benchmark</span>
+        <h3 style="margin-top:10px">The per-technique columns measured singles</h3>
+        <p>Benchmark-v2 labels each row by a target technique, but accepts <strong>any</strong> sound deduction. On most
+          rows labelled "fish", a much easier single was also on the board, so a singles-only model would score the
+          same in every column.</p>
+        <div class="grid3" style="margin-top:14px;gap:10px">
+          <div><div class="big">99%</div><p>of "subset" rows also had a single</p></div>
+          <div><div class="big">96%</div><p>of "locked" rows</p></div>
+          <div><div class="big">99%</div><p>of "fish" rows</p></div>
+        </div>
+      </div>
+      <div class="card">
+        <span class="tag bad">Training data</span>
+        <h3 style="margin-top:10px">The targets contradicted each other</h3>
+        <p>The old training set asked for a fish (or a subset, or a locked candidate) on boards where a single was also
+          available. That was true for <strong>95–100%</strong> of those rows. Two boards of the same kind could have
+          different "correct" answers, and nothing in the input said which one to give.</p>
+        <div class="example" style="margin-top:14px">
+          <div class="mini" id="mini" aria-label="Schematic board: one cell with a single available and a fish pattern"></div>
+          <div class="verdict">
+            <div>Old target: <strong>the fish</strong> (amber cells)</div>
+            <div>Also valid and easier: <strong>the single</strong> (blue cell)</div>
+            <div>The model cannot tell which one we want.</div>
+          </div>
+        </div>
+        <p class="note">Schematic illustration, not a real state.</p>
+      </div>
+    </div>
+    <p class="note" style="margin-top:14px">So you were right about fish: the idea of leaving fish out came from the
+      benchmark. Fish stays in the plan, and the benchmark is rebuilt so it can actually see fish.</p>
+  </section>
+
+  <!-- 2 ----------------------------------------------------------------------- -->
+  <section id="fix">
+    <h2><span class="num">2</span>The fix: three rules for every example</h2>
+    <p class="intro">All three are implemented in a new technique engine that reproduces the old trace engine exactly, on
+      all 21,495 recorded states with zero mismatches.</p>
+    <div class="grid3">
+      <div class="card">
+        <span class="tag fix">Rule 1</span>
+        <h3 style="margin-top:10px">One canonical answer</h3>
+        <p>The target is always the <strong>easiest</strong> available deduction: lowest family first, then smallest size,
+          then naked before hidden, then lowest cell. The answer becomes a function of the state, so it can be learned.</p>
+      </div>
+      <div class="card">
+        <span class="tag fix">Rule 2</span>
+        <h3 style="margin-top:10px">Isolated techniques</h3>
+        <p>A state counts as a "fish" example only when fish is the easiest thing available: no single, subset or
+          locked candidate exists. On such a state, any sound answer <strong>must</strong> be a fish.</p>
+      </div>
+      <div class="card">
+        <span class="tag fix">Rule 3</span>
+        <h3 style="margin-top:10px">Enough rare cases</h3>
+        <p>Rare techniques are over-sampled, but only from states where they are the easiest move, so Rule 1 still holds.
+          Singles stay the largest block because they are 95% of real states and must be near-perfect.</p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 ----------------------------------------------------------------------- -->
+  <section id="data">
+    <h2><span class="num">3</span>Finding enough fish</h2>
+    <p class="intro">Fish are genuinely rare: only 586 of 300,000 generated puzzles need one. However, fish moves also
+      appear inside harder puzzles that later need techniques beyond our engine. Mining every solve path finds
+      enough of them. All of this ran on the local CPU (about 30 minutes), so no GPU time was spent on it.</p>
+    <div class="funnel">
+      <div><b>300,000</b><span>puzzles generated (≈60 s)</span></div>
+      <div><b>13.2 M</b><span>states on easiest-first solve paths, each checked against the solution</span></div>
+      <div><b>~130 k</b><span>states selected for two training sets and three benchmarks</span></div>
+      <div><b>12,385</b><span>states where fish is the easiest move: ~7,700 for training, 250 for the benchmark</span></div>
+    </div>
+
+    <div class="card" style="margin-top:20px">
+      <h3>Two training mixes (64,000 rows each)</h3>
+      <p style="margin-bottom:14px">Share of rows by the technique the state calls for.</p>
+      <div class="legend">
+        <span><i class="c1"></i>Single</span><span><i class="c2"></i>Subset</span>
+        <span><i class="c3"></i>Locked candidates</span><span><i class="c4"></i>Fish</span>
+      </div>
+      <div class="mixrow">
+        <div class="lab">natural<small>what a solver really meets</small></div>
+        <div class="bar">
+          <b class="c1" style="flex:95.4" data-tip="Single · 61,532 rows (95.4%)">95.4%</b>
+          <b class="c2" style="flex:2.7" data-tip="Subset · 1,770 rows (2.7%)"></b>
+          <b class="c3" style="flex:1.8" data-tip="Locked · 1,150 rows (1.8%)"></b>
+          <b class="c4 out" style="flex:.25" data-l="fish 59 rows" data-tip="Fish · 59 rows (0.09%)"></b>
+        </div>
+      </div>
+      <div class="mixrow" style="margin-top:16px">
+        <div class="lab">hardmix<small>main recipe</small></div>
+        <div class="bar">
+          <b class="c1" style="flex:45" data-tip="Single · 29,030 rows (45%)">45%</b>
+          <b class="c2" style="flex:25" data-tip="Subset · 16,128 rows (25%)">25%</b>
+          <b class="c3" style="flex:18" data-tip="Locked · 11,612 rows (18%)">18%</b>
+          <b class="c4" style="flex:12" data-tip="Fish · 7,741 rows (12%)">12%</b>
+        </div>
+      </div>
+      <p class="note">In the natural mix a 64k training set has only 59 fish examples, so the model would effectively never
+        see one. Hardmix has 7,741. Both mixes are trained, so the experiment shows what over-sampling costs and gains.
+        Puzzles are split train/validation/test by hash; 0 of 300,000 overlap with any earlier dataset.</p>
+    </div>
+  </section>
+
+  <!-- 4 ----------------------------------------------------------------------- -->
+  <section id="bench">
+    <h2><span class="num">4</span>Four benchmarks, four different questions</h2>
+    <p class="intro">Each benchmark answers exactly one question, so the results cannot be confused with each other.</p>
+    <div class="grid4">
+      <div class="card"><span class="tag">B1 · 1,000 states</span><h3 style="margin-top:10px">Natural states</h3>
+        <p>States sampled like a real solve. <strong>First-try soundness</strong> here predicts Stage 4.</p></div>
+      <div class="card"><span class="tag">B2 · 4 × 250</span><h3 style="margin-top:10px">Isolated techniques</h3>
+        <p>Does the model actually <strong>know</strong> singles, subsets, locked candidates and fish? This is the
+          honest version of the old per-technique columns.</p></div>
+      <div class="card"><span class="tag">B3 · 500 puzzles</span><h3 style="margin-top:10px">Whole puzzles</h3>
+        <p>Stage 3 and 4 loops. 100 puzzles each needing singles, subsets, locked, fish, or <strong>beyond</strong> the
+          engine.</p></div>
+      <div class="card"><span class="tag">V2 · 1,094 states</span><h3 style="margin-top:10px">Old benchmark</h3>
+        <p>Kept only for <strong>continuity</strong> with every earlier result on the progress site.</p></div>
+    </div>
+  </section>
+
+  <!-- 5 ----------------------------------------------------------------------- -->
+  <section id="experiments">
+    <h2><span class="num">5</span>The experiments</h2>
+    <p class="intro">Each arm changes one thing compared with E1, so every comparison answers one question. Predictions are
+      written down before any result exists. Arms run in this order, most informative first.</p>
+    <div class="card" style="padding:8px 14px">
+      <table>
+        <thead><tr><th>Arm</th><th>What changes</th><th>Question</th><th>Prediction</th></tr></thead>
+        <tbody>
+          <tr><td class="id">E0</td><td>No training: base model and the previous best adapter</td><td>Where is the floor on the new benchmarks?</td><td>≈0% everywhere</td></tr>
+          <tr class="main"><td class="id">E1</td><td><strong>Main:</strong> hardmix · reading warm start · rank 32 · bf16</td><td>Does clean, consistent data teach Stage 2?</td><td>B1 ≥ 90% · singles ≥ 95% · subset and locked ≥ 70% · fish ≥ 40%</td></tr>
+          <tr><td class="id">E3</td><td>natural mix instead of hardmix</td><td>Is over-sampling hard cases needed?</td><td>Similar on singles, far worse on hard techniques</td></tr>
+          <tr><td class="id">E2</td><td>No reading warm start</td><td>Does the Stage 1 training help?</td><td>E1 better, mostly early in training</td></tr>
+          <tr><td class="id">E5</td><td>Like E2, in 4-bit (the old setup)</td><td>Did 4-bit quantisation cost accuracy?</td><td>Within 1–2 points</td></tr>
+          <tr><td class="id">E6</td><td>LFM3-1.7B instead of Qwen, same recipe as E2</td><td>Is the newer, smaller model better at this?</td><td>Open: Liquid reports strong structured output, but measured with thinking on</td></tr>
+          <tr><td class="id">E4</td><td>Rank 128</td><td>Is the adapter too small for hard techniques?</td><td>Gains only if capacity is the limit</td></tr>
+          <tr><td class="id">L1/L2</td><td>Stage 3 and Stage 4 loops on the best two arms</td><td>Do single-step skills add up to full solves?</td><td>Stage 3 high except fish and beyond · Stage 4 ≈ B1<sup>56</sup></td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="grid2" style="margin-top:18px">
+      <div class="card">
+        <h3>Why Stage 4 needs near-perfect steps</h3>
+        <p style="margin-bottom:12px">A typical solve takes 56 deductions. Without a validator, a single unsound step can ruin the puzzle,
+          so per-step soundness compounds:</p>
+        <div id="comp"></div>
+        <p class="note">Puzzle success = per-step soundness<sup>56</sup> (assumes independent errors). That is why the
+          Stage 4 gate is first-try soundness measured <em>inside</em> Stage 3, not the retry-assisted solve rate.</p>
+      </div>
+      <div class="card">
+        <h3>Decision rules (fixed in advance)</h3>
+        <ul class="rules" style="padding-left:18px;margin:8px 0 0;font-size:.92rem">
+          <li><b>Stage 2 passed:</b> B1 ≥ 95% and every B2 technique ≥ 90%.</li>
+          <li><b>Try Stage 4:</b> only when first-try soundness in the loop is ≥ 99.5%.</li>
+          <li><b>Natural vs hardmix:</b> switch only if natural wins B1 by more than 2 points <em>and</em> hardmix gains under 10 points on hard techniques.</li>
+          <li><b>Warm start, 4-bit, rank:</b> keep the simpler option unless the difference is above 2 points (5 for rank).</li>
+          <li><b>Good on B1 but poor in the loop:</b> next round trains on the model's own solve paths.</li>
+          <li><b>Fish lagging:</b> raise the fish share and add a size curriculum. Don't drop fish.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- 6 ----------------------------------------------------------------------- -->
+  <section id="gpu">
+    <h2><span class="num">6</span>Keeping the GPU busy</h2>
+    <p class="intro">One RTX 5090 32 GB (≈ $0.49–0.61/h) runs everything unattended. 32 GB is enough: training needs about 20 GB and
+      results don't depend on the card, only speed does. A training lane and an evaluation lane share
+      the card, because text generation alone leaves most of the GPU idle.</p>
+    <div class="card">
+      <div class="legend"><span><i class="c1" style="opacity:.5"></i>Training</span><span><i class="c3" style="opacity:.5"></i>Evaluation</span><span><i class="c2" style="opacity:.5"></i>Stage 3/4 loops</span></div>
+      <div class="lanes">
+        <div class="lane"><div class="name">Train</div>
+          <div class="row"><span style="flex:.5">P0</span><span class="t" style="flex:3">E1 hardmix</span><span class="t" style="flex:3">E3 natural</span><span class="t" style="flex:3">E2 base</span><span class="t" style="flex:2">E6 LFM3</span><span class="t" style="flex:2.6">E5 4-bit</span><span class="t" style="flex:3.2">E4 r128</span><span style="flex:3;opacity:.4"></span></div></div>
+        <div class="lane"><div class="name">Eval</div>
+          <div class="row"><span style="flex:.5;opacity:.4"></span><span class="e" style="flex:1.6">baselines</span><span class="e" style="flex:1.4">E1 ckpts</span><span class="e" style="flex:1.2">E1 final</span><span class="e" style="flex:1.8">E3 ckpts</span><span class="e" style="flex:1.2">E3 final</span><span class="e" style="flex:1.8">E2 ckpts</span><span class="e" style="flex:2">E2/E6/E5</span><span class="e" style="flex:1.4">E4</span><span class="l" style="flex:3">loops</span></div></div>
+      </div>
+      <p class="note">Schematic order, not measured timing. Each checkpoint is evaluated as soon as it is written, while
+        training continues.</p>
+      <div class="grid3" style="margin-top:16px">
+        <div><h3>Measured, not guessed</h3><p>A 10-minute probe tries batch sizes and memory settings, keeps the fastest
+          one that fits, and leaves room for the evaluation lane.</p></div>
+        <div><h3>Nothing lost</h3><p>Checkpoints every 25%. If the instance drops, rerunning the same command resumes
+          where it stopped. GPU utilisation is logged every 15 s.</p></div>
+        <div><h3>Budget</h3><p>Estimated 10–20 h, about <strong>$6–12</strong> including LFM3. The probe gives the real per-arm time early;
+          if it's over budget, drop E4, then E5.</p></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 7 ----------------------------------------------------------------------- -->
+  <section id="results">
+    <h2><span class="num">7</span>Results</h2>
+    <p class="intro">The queue ran 13 Dec 2026, 01:38–12:31 UTC on the second instance (after migrating from a preempted
+      one): 62 of 62 jobs done, 0 failed, about $9–10 in total. Every rate below comes with its count in
+      <code>RESULTS.md</code>.</p>
+
+    <div class="grid3">
+      <div class="card"><span class="tag">B1 · natural states</span>
+        <div class="big">85.5% <small>sound, from 4.0%</small></div>
+        <p>Best arm E1. Every Qwen arm lands at 82–86%: the clean targets fixed the core problem.</p></div>
+      <div class="card"><span class="tag">B3 · whole puzzles, validator</span>
+        <div class="big">24 / 500 <small>solved, from 0</small></div>
+        <p>17 of the 100 singles-only puzzles. Most runs get stuck early, while the grid is still sparse.</p></div>
+      <div class="card"><span class="tag">B3 · whole puzzles, free</span>
+        <div class="big">50 / 500 <small>solved</small></div>
+        <p>More than with the validator: 41 of these used steps with a wrong justification but a right answer.</p></div>
+    </div>
+
+    <div class="card" style="padding:8px 14px;margin-top:18px">
+      <table>
+        <thead><tr><th>Arm</th><th>B1</th><th>B2</th><th>V2</th><th>Prediction</th><th>Outcome</th></tr></thead>
+        <tbody>
+          <tr class="main"><td class="id">E1</td><td>85.5%</td><td>43.5%</td><td>91.4%</td><td>B1 ≥ 90 · hard techniques ≥ 70 · fish ≥ 40</td><td>Missed: subsets 57, locked 19, fish 5</td></tr>
+          <tr><td class="id">E3</td><td>85.4%</td><td>25.0%</td><td>91.8%</td><td>Similar on singles, far worse on hard ones</td><td>Confirmed: subsets 0.8%, locked 2.8%</td></tr>
+          <tr><td class="id">E2</td><td>82.7%</td><td>42.1%</td><td>91.3%</td><td>E1 better, mostly early</td><td>E1 +2.8 on B1 (p = 0.005), and the gap does not close by step 4000</td></tr>
+          <tr><td class="id">E5</td><td>83.5%</td><td>40.0%</td><td>89.5%</td><td>4-bit within 1–2 points of E2</td><td>Confirmed: −2 on B2/V2, +0.8 on B1</td></tr>
+          <tr><td class="id">E6</td><td>63.8%</td><td>25.0%</td><td>73.0%</td><td>Open</td><td>LFM3 19 points behind; it plateaued after step 1000, so a learning-rate sweep is needed</td></tr>
+          <tr><td class="id">E4</td><td>85.4%</td><td>47.5%</td><td>90.7%</td><td>Gains only if capacity is the limit</td><td>Locked candidates 32% vs 19% (p &lt; 0.001); nothing else</td></tr>
+          <tr><td class="id">L1/L2</td><td colspan="3">24/500 · 50/500 · 9/200</td><td>Stage 3 high · Stage 4 ≈ B1<sup>56</sup></td><td>Stage 3 low; Stage 4 at 10%, far above the 0.04% projection</td></tr>
+        </tbody>
+      </table>
+      <p class="note" style="margin:6px 10px 10px">B1: 1,000 natural states. B2: 4 × 250 isolated states. V2: old benchmark,
+        1,094 states. L1 is E1 with the validator and free (500 puzzles); L2 is E3 with the validator (200 puzzles, 40 per group).</p>
+    </div>
+
+    <div class="grid2" style="margin-top:18px">
+      <div class="card">
+        <h3>Isolated techniques (B2), by arm</h3>
+        <p style="margin-bottom:10px">Share of 250 states with a sound deduction.</p>
+        <div id="b2"></div>
+        <p class="note">Hardmix (E1, E2, E4, E5) teaches subsets; rank 128 (E4) adds locked candidates. Fish stays near 5%
+          for every arm.</p>
+      </div>
+      <div class="card">
+        <h3>Whole puzzles solved, by hardest technique</h3>
+        <div class="legend" style="margin:8px 0 6px"><span><i class="c1"></i>E1 with validator</span><span><i class="c2"></i>E1 free</span></div>
+        <div id="loops"></div>
+        <p class="note">100 puzzles per group; bar axis runs 0–25. Free mode even solves 11 "beyond" puzzles, which need
+          techniques the model was never taught.</p>
+        <h3 style="margin-top:20px">Why runs get stuck: sparse grids</h3>
+        <p style="margin-bottom:10px">E1's B1 soundness by number of empty cells.</p>
+        <div id="sparse"></div>
+        <p class="note">Every puzzle starts at 50–60 empty cells. 433 of 476 stuck runs stopped with 40 or more still empty.</p>
+      </div>
+    </div>
+
+    <div class="grid3" style="margin-top:18px">
+      <div class="card"><span class="tag bad">Failure 1</span><h3 style="margin-top:10px">Patterns that aren't there</h3>
+        <p>About <strong>90%</strong> of unsound answers claim a pattern that does not exist. Typical case: a hidden
+          single declared unique while the digit fits 2–4 cells of the unit. The witness only lists one cell, so nothing
+          forces the check.</p></div>
+      <div class="card"><span class="tag bad">Failure 2</span><h3 style="margin-top:10px">Conclusion before reason</h3>
+        <p>Targets put the answer first and the witness last, so the model commits and then justifies. About half of
+          failed placements still have the right digit: the model's answers are better than its justifications.</p></div>
+      <div class="card"><span class="tag bad">Failure 3</span><h3 style="margin-top:10px">It never says "I don't know"</h3>
+        <p>On techniques it doesn't know, it claims one it does: E3 claims an unavailable rule in 548 of its 750 B2
+          failures, and E1 often calls a fish a pointing pair.</p></div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <span class="tag fix">Next run</span>
+      <h3 style="margin-top:10px">Qwen3.5-2B · warm start · bf16 · rank 128, plus</h3>
+      <ol class="rules" style="padding-left:20px;margin:8px 0 0;font-size:.93rem">
+        <li><b>Witness first, with the evidence spelled out:</b> every candidate cell of the unit for a hidden single,
+          candidate positions per base unit for locked candidates and fish. Track the free solve rate too, so tying the
+          answer to the reasoning doesn't cost solving ability.</li>
+        <li><b>More sparse early states</b> (40–60 empty cells), where every puzzle starts and where the model is weakest.</li>
+        <li><b>The model's own solve paths</b> (decision rule triggered: good on B1, poor in the loop). Label the states it
+          visits and gets stuck on with the engine's answer.</li>
+        <li><b>More locked candidates and fish</b>, fewer singles (already 92%); about 6,000 steps, since curves were still rising.</li>
+      </ol>
+      <p class="note">Rank 128 is a deliberate deviation: the fixed rule needed +5 overall on B2 and got +4.0, but the
+        locked-candidate gain (+12.8, p &lt; 0.001) is too large to ignore.</p>
+    </div>
+  </section>
+
+  <!-- 8 ----------------------------------------------------------------------- -->
+  <section id="results-v4">
+    <h2><span class="num">8</span>Follow-up: deduction-v4 results</h2>
+    <p class="intro">The v4 run put the evidence first (technique → every candidate position → conclusion, in the
+      prompt's own coordinates), trained on the model's own loop states and sparse boards for 6,000 steps at rank 128,
+      and added two arms: the evidence inside the thinking block (E10) and the same on LFM3-1.7B without a warm start
+      (E11). The queue ran 17–18 Dec 2026 on one rented RTX 5090: 36 of 36 jobs done, about $9.50.
+      LFM3's learning-rate sweep was cut short: 1e-4 reached only 48.6% at step 1,500, so 2e-4 (as for Qwen)
+      ran straight to 6,000. Counts are in <code>experiments/2026-12-deduction-v4/RESULTS.md</code>.</p>
+
+    <div class="grid3">
+      <div class="card"><span class="tag">B1 · natural states</span>
+        <div class="big">90.1% <small>sound, from 85.5%</small></div>
+        <p>E7 (Qwen, v4). Significant against v3's E1 (p = 0.0002). Still rising at step 6,000.</p></div>
+      <div class="card"><span class="tag">B2 · isolated techniques</span>
+        <div class="big">62.0% <small>from 43.5%</small></div>
+        <p>Locked candidates 19 → 41%, fish 5 → 39%: spelling out the evidence taught the hard techniques.</p></div>
+      <div class="card"><span class="tag">Whole puzzles, no validator</span>
+        <div class="big">78 / 500 <small>from 50</small></div>
+        <p>E11 (LFM3) with a 5-sample majority vote; 66 with one sample.</p></div>
+    </div>
+
+    <div class="card" style="padding:8px 14px;margin-top:18px">
+      <table>
+        <thead><tr><th>Arm</th><th>B1</th><th>B2</th><th>strict@1</th><th>strict@5</th><th>lenient@4</th><th>free</th></tr></thead>
+        <tbody>
+          <tr><td class="id">E1 (v3)</td><td>85.5%</td><td>43.5%</td><td>9</td><td>24</td><td>245</td><td>50</td></tr>
+          <tr><td class="id">E7</td><td><b>90.1%</b></td><td><b>62.0%</b></td><td>22</td><td><b>75</b></td><td>241</td><td>58</td></tr>
+          <tr><td class="id">E10</td><td>88.8%</td><td>60.5%</td><td>15</td><td>67</td><td>245</td><td>53</td></tr>
+          <tr class="main"><td class="id">E11</td><td>89.0%</td><td>57.9%</td><td><b>26</b></td><td>69</td><td><b>279</b></td><td><b>66</b></td></tr>
+        </tbody>
+      </table>
+      <p class="note" style="margin:6px 10px 10px">Whole-puzzle columns: solved out of 500. strict = engine validator,
+        @k attempts per step; lenient = only the conclusion is checked; free = no check at all.
+        E7: Qwen3.5-2B, v4. E10: E7 with the evidence in <code>&lt;think&gt;</code>. E11: E10 on LFM3-1.7B, no warm start.</p>
+    </div>
+
+    <div class="grid3" style="margin-top:18px">
+      <div class="card"><span class="tag fix">Finding 1</span><h3 style="margin-top:10px">Evidence first works</h3>
+        <p>Every v4 arm beats v3 on single steps, and the hard techniques roughly doubled. Strict first-try solves rose
+          from 9 to 22 (p = 0.004).</p></div>
+      <div class="card"><span class="tag bad">Finding 2</span><h3 style="margin-top:10px">Thinking block: no gain for Qwen</h3>
+        <p>E10 ties or trails E7 everywhere (strict@1 15 vs 22, p = 0.09). The untrained Qwen with its own thinking
+          produced almost no usable answers (0.2%).</p></div>
+      <div class="card"><span class="tag fix">Finding 3</span><h3 style="margin-top:10px">LFM3 is the better solver</h3>
+        <p>Same format, no warm start, yet E11 beats E10 on strict@1 (26 vs 15, p = 0.007) and lenient (279 vs 245),
+          and answers in 2.3 s instead of 4.2 s. It still trails on B2 evidence (78% vs 93%).</p></div>
+    </div>
+
+    <div class="card" style="margin-top:18px">
+      <span class="tag fix">Next run</span>
+      <h3 style="margin-top:10px">LFM3-1.7B as the main model, plus</h3>
+      <ol class="rules" style="padding-left:20px;margin:8px 0 0;font-size:.93rem">
+        <li><b>A warm start for LFM3</b> and a real 2e-4 vs 4e-4 comparison.</li>
+        <li><b>More claiming</b>, the weakest single rule (40–46% sound on B1).</li>
+        <li><b>Rejection-sampling fine-tuning</b> on engine-verified samples, since whole puzzles need about 99.9% per step.</li>
+        <li><b>Faster runs:</b> sequence packing and one job per GPU on a multi-GPU host.</li>
+      </ol>
+    </div>
+  </section>
+</main>
+
+<footer class="wrap">
+  Details: <code>experiments/2026-12-deduction-v3/PLAN.md</code> (reasoning and decision rules) ·
+  <code>RUNBOOK.md</code> (how to run) · results land in <code>RESULTS.md</code>.
+  <a href="index.html">Back to the progress site</a>.
+</footer>
+<div class="tooltip" id="tip"></div>
+
+<script>
+  // theme toggle
+  const root = document.documentElement, btn = document.getElementById('theme');
+  const sys = () => matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  btn.onclick = () => { const cur = root.dataset.theme || sys(); root.dataset.theme = cur === 'dark' ? 'light' : 'dark'; };
+
+  // schematic board: one single (blue) and an X-wing pattern (amber)
+  const mini = document.getElementById('mini');
+  const single = 40, fish = [10, 16, 64, 70];
+  for (let i = 0; i < 81; i++) {
+    const c = document.createElement('i');
+    if (i === single) { c.className = 's'; c.textContent = '7'; }
+    else if (fish.includes(i)) { c.className = 'f'; c.textContent = '4'; }
+    mini.appendChild(c);
+  }
+
+  // compounding bars
+  const comp = document.getElementById('comp');
+  [[0.95, '95%'], [0.98, '98%'], [0.99, '99%'], [0.995, '99.5%'], [0.999, '99.9%']].forEach(([p, l]) => {
+    const v = Math.pow(p, 56);
+    comp.insertAdjacentHTML('beforeend',
+      `<div class="comp" data-tip="${l} per step → ${(v*100).toFixed(1)}% of 56-step puzzles solved">
+         <div>${l} per step</div><div class="track"><b style="width:${(v*100).toFixed(1)}%"></b></div>
+         <div class="v">${(v*100).toFixed(1)}%</div></div>`);
+  });
+
+  // result bars: label | track | value (value in text ink, colour only on the mark)
+  const bars = (el, rows, max, cls) => rows.forEach(([lab, v, t, c]) => {
+    document.getElementById(el).insertAdjacentHTML('beforeend',
+      `<div class="comp" data-tip="${t}"><div>${lab}</div><div class="track"><b class="${c || cls}" style="width:${(v / max * 100).toFixed(1)}%"></b></div>
+       <div class="v">${max === 25 ? v + '/100' : v.toFixed(1) + '%'}</div></div>`);
+  });
+  const B2 = { E1: [92.4, 57.2, 19.2, 5.2], E4: [92.8, 58.8, 32.0, 6.4], E2: [90.8, 54.4, 17.6, 5.6],
+               E5: [91.2, 48.8, 16.0, 4.0], E3: [95.2, 0.8, 2.8, 1.2], E6: [75.6, 20.8, 2.0, 1.6] };
+  const fams = ['Singles', 'Subsets', 'Locked candidates', 'Fish'];
+  fams.forEach((f, i) => {
+    document.getElementById('b2').insertAdjacentHTML('beforeend', `<div style="font-size:.8rem;font-weight:650;color:var(--text-secondary);margin:${i ? 12 : 0}px 0 2px">${f}</div>`);
+    bars('b2', Object.entries(B2).map(([a, v]) => [a, v[i], `${a} · ${f}: ${v[i]}% of 250 sound (${Math.round(v[i] * 2.5)} states)`]), 100, 'c1');
+  });
+  const loops = [['Singles', 17, 20], ['Subsets', 6, 11], ['Locked', 1, 6], ['Fish', 0, 2], ['Beyond', 0, 11]];
+  loops.forEach(([f, a, b]) => {
+    bars('loops', [[f, a, `${f}: ${a} of 100 solved with the validator`, 'c1']], 25);
+    bars('loops', [['', b, `${f}: ${b} of 100 solved in free mode`, 'c2']], 25);
+  });
+  bars('sparse', [['0–9', 100, '0–9 empty: 83/83 sound · 3,773 training rows'], ['10–19', 100, '10–19 empty: 115/115 · 4,564 training rows'],
+    ['20–29', 96.7, '20–29 empty: 117/121 · 7,674 training rows'], ['30–39', 85.4, '30–39 empty: 129/151 · 15,722 training rows'],
+    ['40–49', 75.9, '40–49 empty: 208/274 · 22,893 training rows'], ['50–59', 79.3, '50–59 empty: 203/256 · 9,884 training rows']], 100, 'c1');
+
+  // tooltips
+  const tip = document.getElementById('tip');
+  document.querySelectorAll('[data-tip]').forEach(el => {
+    el.addEventListener('mousemove', e => {
+      tip.textContent = el.dataset.tip; tip.style.display = 'block';
+      tip.style.left = Math.min(e.clientX + 14, innerWidth - tip.offsetWidth - 8) + 'px';
+      tip.style.top = (e.clientY + 14) + 'px';
+    });
+    el.addEventListener('mouseleave', () => { tip.style.display = 'none'; });
+  });
+</script>
+</body>
+</html>

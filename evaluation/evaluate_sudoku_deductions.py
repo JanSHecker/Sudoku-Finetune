@@ -21,6 +21,8 @@ import torch
 from peft import PeftModel
 from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
 
+from deduction_format import FORMATS, chat_kwargs, evidence_errors, parse_answer
+from sudoku_engine import conclusion_true, solve_state
 from validate_sudoku_deduction_dataset import (
     apply_deduction,
     validate_witness,
@@ -31,7 +33,20 @@ MODEL_ID = "Qwen/Qwen3.5-2B"
 MODEL_REVISIONS = {
     "Qwen/Qwen3.5-2B": "15852e8c16360a2fea060d615a32b45270f8a8fc",
     "LiquidAI/LFM2.5-2.6B": "654f9463ce32b05d0429d76fe1f580b27d4c1ac0",
+    "LiquidAI/LFM3-1.7B": "f382538cba9c99c6706a608e91c567c7b530b751",
 }
+# Models whose architecture ships as code in the model repository. Loading
+# them executes that code, so it is only allowed at the pinned revision above.
+# LFM3 needs transformers >= 5.12 (its own environment; see setup_vast.sh).
+REMOTE_CODE_MODELS = {"LiquidAI/LFM3-1.7B"}
+
+
+def remote_code_kwargs(model_id: str, revision: str | None) -> dict[str, bool]:
+    if model_id not in REMOTE_CODE_MODELS:
+        return {}
+    if revision != MODEL_REVISIONS[model_id]:
+        raise ValueError(f"{model_id} runs repository code; use the pinned revision {MODEL_REVISIONS[model_id]}")
+    return {"trust_remote_code": True}
 SYSTEM_PROMPT = (
     "You are a Sudoku deduction engine. Identify one logically sound deduction "
     "from the supplied state. Do not guess or provide a final solution. Return "
@@ -76,9 +91,36 @@ def parse_args() -> argparse.Namespace:
         help="Environment file used by the OpenRouter provider.",
     )
     parser.add_argument("--local-files-only", action="store_true")
+    parser.add_argument(
+        "--precision",
+        choices=("4bit", "bf16"),
+        default="4bit",
+        help="Base-model weights for local evaluation (historical runs used 4bit).",
+    )
+    parser.add_argument(
+        "--answer-format",
+        choices=FORMATS + ("answer",),
+        default="v3",
+        help="How to parse model output (see deduction_format.py). 'answer' reads only "
+        "place/eliminate, for zero-shot baselines: never sound, but true_conclusion is scored.",
+    )
+    parser.add_argument(
+        "--thinking",
+        choices=("auto", "on", "off"),
+        default="auto",
+        help="Chat-template thinking: auto is on only for v4think.",
+    )
     parser.add_argument("--resume", action="store_true")
     parser.add_argument("--overwrite", action="store_true")
     return parser.parse_args()
+
+
+def template_kwargs(model_id: str, answer_format: str, thinking: str) -> dict[str, bool]:
+    if is_lfm_model(model_id):
+        return {}
+    if thinking == "auto":
+        return chat_kwargs(answer_format)
+    return {"enable_thinking": thinking == "on"}
 
 
 def read_system_prompt(path: Path | None) -> str:
@@ -164,6 +206,9 @@ def read_dataset(path: Path, limit: int | None) -> list[dict[str, Any]]:
 
 
 def is_lfm_model(model_id: str) -> bool:
+    # LFM2/2.5 open a mandatory thinking block. LFM3 does not: with
+    # enable_thinking=False its template pre-fills an empty <think></think>,
+    # so it takes the same path as Qwen.
     return model_id.casefold().startswith("liquidai/lfm2")
 
 
@@ -186,37 +231,65 @@ def dataset_fingerprint(rows: list[dict[str, Any]]) -> str:
     return digest.hexdigest()
 
 
+def merged_base_adapter(adapter: Path) -> Path | None:
+    """The warm-start adapter folded into the base before ``adapter`` was trained."""
+    for folder in (adapter, adapter.parent):
+        marker = folder / "merged_base_adapter.json"
+        if marker.exists():
+            recorded = Path(json.loads(marker.read_text(encoding="utf-8"))["merged_base_adapter"])
+            # Paths are recorded relative to the repository root for portability.
+            repo_root = Path(__file__).resolve().parent.parent
+            return recorded if recorded.is_absolute() or recorded.exists() else repo_root / recorded
+    return None
+
+
 def load_model(
     model_id: str,
     revision: str | None,
     local_files_only: bool,
     adapter: Path | None,
+    precision: str = "4bit",
 ) -> tuple[Any, Any]:
     if not torch.cuda.is_available():
-        raise RuntimeError("a CUDA GPU is required for the 4-bit evaluator")
+        raise RuntimeError("a CUDA GPU is required for the evaluator")
     if not torch.cuda.is_bf16_supported():
         raise RuntimeError("the evaluator requires a BF16-capable GPU")
+    remote = remote_code_kwargs(model_id, revision)
     tokenizer = AutoTokenizer.from_pretrained(
-        model_id, revision=revision, local_files_only=local_files_only
+        model_id, revision=revision, local_files_only=local_files_only, **remote
     )
     if tokenizer.pad_token is None:
         tokenizer.pad_token = tokenizer.eos_token
     tokenizer.padding_side = "left"
+    weights: dict[str, Any] = (
+        {
+            "quantization_config": BitsAndBytesConfig(
+                load_in_4bit=True,
+                bnb_4bit_quant_type="nf4",
+                bnb_4bit_use_double_quant=True,
+                bnb_4bit_compute_dtype=torch.bfloat16,
+            )
+        }
+        if precision == "4bit"
+        else {"dtype": torch.bfloat16}
+    )
     model = AutoModelForCausalLM.from_pretrained(
         model_id,
         revision=revision,
-        quantization_config=BitsAndBytesConfig(
-            load_in_4bit=True,
-            bnb_4bit_quant_type="nf4",
-            bnb_4bit_use_double_quant=True,
-            bnb_4bit_compute_dtype=torch.bfloat16,
-        ),
         device_map={"": 0},
         local_files_only=local_files_only,
+        **weights,
+        **remote,
     )
     if adapter is not None:
         if not adapter.exists():
             raise FileNotFoundError(f"adapter directory does not exist: {adapter}")
+        base_adapter = merged_base_adapter(adapter)
+        if base_adapter is not None:
+            # Trained with --initial-adapter-mode merge: rebuild that base first.
+            if precision != "bf16":
+                raise ValueError(f"{adapter} was trained on a merged BF16 base; use --precision bf16")
+            model = PeftModel.from_pretrained(model, str(base_adapter)).merge_and_unload()
         model = PeftModel.from_pretrained(model, str(adapter))
     model.eval()
     return model, tokenizer
@@ -236,6 +309,8 @@ def generate_batch(
     max_new_tokens: int,
     system_prompt: str,
     model_id: str,
+    temperature: float = 0.0,
+    template: dict[str, bool] | None = None,
 ) -> list[str]:
     rendered = [
         tokenizer.apply_chat_template(
@@ -245,7 +320,7 @@ def generate_batch(
             ],
             tokenize=False,
             add_generation_prompt=True,
-            **chat_template_kwargs(model_id),
+            **(chat_template_kwargs(model_id) if template is None else template),
         )
         for prompt in prompts
     ]
@@ -261,7 +336,8 @@ def generate_batch(
     with torch.inference_mode(), torch.autocast("cuda", dtype=torch.bfloat16):
         output = model.generate(
             **inputs,
-            do_sample=False,
+            do_sample=temperature > 0,
+            **({"temperature": temperature, "top_p": 1.0, "top_k": 0} if temperature > 0 else {}),
             repetition_penalty=1.0,
             max_new_tokens=max_new_tokens,
             pad_token_id=tokenizer.pad_token_id,
@@ -367,9 +443,13 @@ def rule_key(deduction: dict[str, Any]) -> str | None:
 
 
 def score_prediction(
-    row: dict[str, Any], raw_output: str, model_id: str = MODEL_ID
+    row: dict[str, Any], raw_output: str, model_id: str = MODEL_ID, answer_format: str = "v3"
 ) -> dict[str, Any]:
-    prediction = parse_prediction(raw_output, model_id)
+    raw_object = None
+    if answer_format == "v3":
+        prediction = parse_prediction(raw_output, model_id)
+    else:
+        prediction, raw_object = parse_answer(raw_output, answer_format)
     result: dict[str, Any] = {
         "raw_output": raw_output,
         "parseable": prediction is not None,
@@ -377,10 +457,9 @@ def score_prediction(
         "valid_deduction": False,
         "valid_rule": False,
         "exact_target": False,
+        "true_conclusion": False,
         "predicted_rule": rule_key(prediction) if prediction else None,
     }
-    if prediction is None:
-        return result
     state = row["state"]
     board = state["board"]
     values = [
@@ -388,10 +467,23 @@ def score_prediction(
         for line in state["candidate_grid"]
         for token in line.split()
     ]
+    if answer_format in ("v4", "v4think"):
+        # Evidence is scored on its own; soundness below uses the same
+        # validator as v3, so v3 and v4 arms are comparable.
+        errors = evidence_errors(raw_object, board, values) if isinstance(raw_object, dict) else ["unparseable"]
+        result["evidence_correct"] = not errors
+        result["evidence_errors"] = errors
+    if prediction is None:
+        return result
+    # Lenient view: is the conclusion true, whatever the witness says?
+    solution = solve_state(board, values)
+    result["true_conclusion"] = solution is not None and conclusion_true(prediction, solution)
     try:
         validate_witness(board, values, prediction)
         apply_deduction(board, values, prediction)
-    except (KeyError, TypeError, ValueError):
+    except (KeyError, TypeError, ValueError, IndexError, AttributeError):
+        # Malformed model output (e.g. a cell index outside 0-80) is an
+        # unsound deduction, not an evaluator crash.
         return result
     result["sound_deduction"] = True
     valid = row["valid_deductions"]
@@ -421,18 +513,50 @@ def summarize(records: list[dict[str, Any]]) -> dict[str, Any]:
             ),
             "valid_rule_rate": fraction(sum(item["valid_rule"] for item in group), count),
             "exact_target_rate": fraction(sum(item["exact_target"] for item in group), count),
+            # Conclusion true regardless of the witness (lenient). Missing in
+            # predictions scored before this field existed.
+            "true_conclusion_rate": (
+                fraction(sum(item["true_conclusion"] for item in group), count)
+                if all("true_conclusion" in item for item in group) else None
+            ),
+            # v4 formats only: every scan copied correctly and positions follow.
+            "evidence_correct_rate": (
+                fraction(sum(item["evidence_correct"] for item in group), count)
+                if group and all("evidence_correct" in item for item in group) else None
+            ),
             "mean_generation_seconds": (
                 sum(item["generation_seconds"] for item in group) / count if count else 0.0
             ),
         }
 
     by_rule: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    by_category: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for record in records:
         by_rule[record["target_rule"]].append(record)
-    return {
+        if record.get("category") is not None:
+            by_category[record["category"]].append(record)
+    summary = {
         "overall": one(records),
         "by_rule": {rule: one(rows) for rule, rows in sorted(by_rule.items())},
     }
+    if by_category:
+        # deduction-v3 rows: category = easiest family available in the state.
+        summary["by_category"] = {name: one(rows) for name, rows in sorted(by_category.items())}
+    by_phase: dict[str, list[dict[str, Any]]] = defaultdict(list)
+    for record in records:
+        if record.get("empty_cells") is not None:
+            by_phase[phase_band(record["empty_cells"])].append(record)
+    if by_phase:
+        # Game phase by empty cells: loop runs die in the opening (IDEAS.md M1).
+        summary["by_phase"] = {name: one(by_phase[name]) for name in PHASE_BANDS if by_phase[name]}
+    return summary
+
+
+PHASE_BANDS = ("50+", "40-49", "30-39", "20-29", "0-19")
+
+
+def phase_band(empty: int) -> str:
+    return "50+" if empty >= 50 else "40-49" if empty >= 40 else "30-39" if empty >= 30 else "20-29" if empty >= 20 else "0-19"
 
 
 def load_existing(path: Path, dataset_hash: str) -> dict[str, dict[str, Any]]:
@@ -478,7 +602,7 @@ def main() -> None:
             tokenizer = None
         else:
             model, tokenizer = load_model(
-                args.model_id, revision, args.local_files_only, args.adapter
+                args.model_id, revision, args.local_files_only, args.adapter, args.precision
             )
             torch.cuda.reset_peak_memory_stats()
         args.predictions.parent.mkdir(parents=True, exist_ok=True)
@@ -498,14 +622,19 @@ def main() -> None:
                         args.max_new_tokens,
                         system_prompt,
                         args.model_id,
+                        template=template_kwargs(args.model_id, args.answer_format, args.thinking),
                     )
                 generation_seconds = time.perf_counter() - generation_started
                 for row, raw_output in zip(batch, outputs):
-                    scored = score_prediction(row, raw_output, model_id)
+                    scored = score_prediction(row, raw_output, model_id, args.answer_format)
                     record = {
                         "id": row["id"],
                         "dataset_sha256": dataset_hash,
                         "target_rule": row["target_rule"],
+                        "category": row.get("category"),
+                        "empty_cells": row["state"]["board"].count("0"),
+                        "answer_format": args.answer_format,
+                        "precision": None if openrouter else args.precision,
                         "provider": args.provider,
                         "model_id": model_id,
                         "model_revision": revision,
@@ -525,6 +654,8 @@ def main() -> None:
                             "reasoning_effort": (
                                 config["reasoning_effort"] if openrouter else None
                             ),
+                            "chat_template": None if openrouter else template_kwargs(
+                                args.model_id, args.answer_format, args.thinking),
                         },
                         "generation_seconds": generation_seconds,
                         **scored,
@@ -539,6 +670,7 @@ def main() -> None:
     ordered = [existing[row["id"]] for row in rows]
     metrics = {
         "schema": "sudoku-deduction-metrics-v1",
+        "precision": None if openrouter else args.precision,
         "dataset": str(args.dataset),
         "dataset_sha256": dataset_hash,
         "predictions": str(args.predictions),
@@ -550,6 +682,8 @@ def main() -> None:
         "system_prompt_file": (
             str(args.system_prompt_file) if args.system_prompt_file is not None else None
         ),
+        "answer_format": args.answer_format,
+        "thinking": args.thinking,
         "examples": len(ordered),
         "elapsed_seconds": time.perf_counter() - started,
         "peak_memory_allocated_mib": (

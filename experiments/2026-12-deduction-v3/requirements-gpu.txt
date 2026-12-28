@@ -1,0 +1,13 @@
+# Versions verified locally for this project (2026-12-12). torch comes from the
+# vast.ai PyTorch image and is deliberately not pinned here, so pip does not
+# replace the image's CUDA build. Blackwell (RTX 5090) needs torch >= 2.7 with
+# CUDA >= 12.8; A100/4090 work with torch >= 2.6. setup_vast.sh checks this.
+transformers==5.5.0
+trl==0.24.0
+peft==0.20.0
+datasets==4.3.0
+accelerate==1.14.0
+bitsandbytes==0.50.0
+safetensors==0.8.0
+tokenizers==0.22.2
+huggingface_hub==1.26.0

@@ -5,10 +5,10 @@ structured Sudoku deductions.
 
 ## Build The Evaluation Set
 
-Build the Rust generator first:
+Build the Rust generator first. Start from the repository root:
 
 ```powershell
-cd C:\Users\janhe\Projects\Finetune\sudoku-generator
+cd sudoku-generator
 cargo build --release
 ```
 
@@ -16,17 +16,17 @@ Generate candidates for the four deterministic solver-score bands. Keep the
 metadata files; they are the source records for the immutable split.
 
 ```powershell
-New-Item -ItemType Directory -Force C:\Users\janhe\Projects\Finetune\artifacts\datasets\training\candidates | Out-Null
+New-Item -ItemType Directory -Force ..\artifacts\datasets\training\candidates | Out-Null
 .\target\release\sudoku-generator.exe --count 300 --seed 1001 --min-score 1000 --max-score 1999 --output ..\artifacts\datasets\training\candidates\b1.tsv --metadata ..\artifacts\datasets\training\candidates\b1.jsonl
 .\target\release\sudoku-generator.exe --count 300 --seed 1002 --min-score 2000 --max-score 3999 --output ..\artifacts\datasets\training\candidates\b2.tsv --metadata ..\artifacts\datasets\training\candidates\b2.jsonl
 .\target\release\sudoku-generator.exe --count 300 --seed 1003 --min-score 4000 --max-score 7999 --output ..\artifacts\datasets\training\candidates\b3.tsv --metadata ..\artifacts\datasets\training\candidates\b3.jsonl
 .\target\release\sudoku-generator.exe --count 300 --seed 1004 --min-score 8000 --output ..\artifacts\datasets\training\candidates\b4.tsv --metadata ..\artifacts\datasets\training\candidates\b4.jsonl
 ```
 
-Select 250 puzzles from each band:
+Select 250 puzzles from each band. Return to the repository root:
 
 ```powershell
-cd C:\Users\janhe\Projects\Finetune
+cd ..
 python evaluation\build_sudoku_eval.py `
   --input artifacts\datasets\training\candidates\b1.jsonl `
   --input artifacts\datasets\training\candidates\b2.jsonl `
@@ -76,6 +76,70 @@ The evaluator writes:
 - `predictions.base-4bit.jsonl`: raw output, token IDs, parsed output, validity checks, and answer key per example;
 - `metrics.base-4bit.json`: overall and per-score-band metrics with a 95% Wilson interval;
 - the frozen `eval-v1.tsv`, metadata, and manifest from the set-building step.
+
+## Full-Grid OpenRouter Evaluation
+
+`evaluate_sudoku.py --provider openrouter` uses the same full-grid prompts and
+scoring as local evaluation. It sends only the puzzle, never the answer key.
+The API response must be plain solution digits, not JSON. This path requires
+only Python's standard library: no GPU, PyTorch, or Transformers installation.
+Set `OPENROUTER_API_KEY` in `.env` (see `.env.example`). Explicit `--model-id`,
+`--max-new-tokens`, and `--reasoning-effort` override the corresponding
+OpenRouter environment settings without changing the deduction evaluator.
+
+For a reproducible comparison, use the same 100 examples for each model:
+`--limit 100 --sampling balanced --seed 42` selects 25 puzzles per score band.
+Without `--sampling balanced`, the historical first-N selection is preserved.
+The full-grid `direct` prompt is unchanged (`sudoku-zero-shot-v1`).
+
+Check current public catalog prices without sending paid inference requests
+(no API key needed):
+
+```powershell
+python evaluation\evaluate_sudoku.py --provider openrouter --model-id openai/gpt-6-luna --limit 100 --sampling balanced --seed 42 --max-new-tokens 8192 --estimate-cost
+python evaluation\evaluate_sudoku.py --provider openrouter --model-id inception/mercury-3 --limit 100 --sampling balanced --seed 42 --max-new-tokens 8192 --estimate-cost
+```
+
+These estimates assume 200 input tokens and 2,048 billed output tokens per
+example. Override with `--estimated-input-tokens` and
+`--estimated-output-tokens`. Billed output **includes hidden reasoning**, not
+just the 81 answer digits. The 89-token local default is therefore not used
+for OpenRouter; the remote default is 8,192 (or `OPENROUTER_MAX_TOKENS`).
+Exhausting that allowance can yield a truncated or empty answer, counted as
+a failed prediction rather than silently retried.
+
+Prices checked against `https://openrouter.ai/api/v1/models` on 2026-10-27:
+
+| Model | Input / 1M tokens | Output / 1M tokens | Estimated 100 cases | At 8,192 output tokens/case |
+| --- | ---: | ---: | ---: | ---: |
+| `openai/gpt-6-luna` | $0.10 | $0.50 | $0.1044 | $0.4116 |
+| `inception/mercury-3` | $0.10 | $0.35 | $0.07368 | $0.28872 |
+| Total (200 requests) | | | **$0.17808** | **$0.70032** |
+
+The output-cap column still assumes 200 input tokens/case; it is not a hard
+dollar spending limit. Estimates exclude retries, credit-purchase fees, and
+caching discounts. Prices and actual reasoning usage can vary.
+
+Run the two models separately (these commands make paid requests):
+
+```powershell
+python evaluation\evaluate_sudoku.py --provider openrouter --model-id openai/gpt-6-luna --limit 100 --sampling balanced --seed 42 --batch-size 1 --max-new-tokens 8192 --reasoning-effort medium --predictions artifacts\results\validation\solving\predictions.openrouter.gpt-6-luna.balanced100.jsonl --metrics artifacts\results\validation\solving\metrics.openrouter.gpt-6-luna.balanced100.json --resume
+python evaluation\evaluate_sudoku.py --provider openrouter --model-id inception/mercury-3 --limit 100 --sampling balanced --seed 42 --batch-size 1 --max-new-tokens 8192 --reasoning-effort medium --predictions artifacts\results\validation\solving\predictions.openrouter.mercury-3.balanced100.jsonl --metrics artifacts\results\validation\solving\metrics.openrouter.mercury-3.balanced100.json --resume
+```
+
+`--resume` also works on the initial run. Every completed response is flushed
+to JSONL immediately. Resume rejects mismatched dataset, model, provider,
+prompt, adapter, or decoding settings. Keep the commands unchanged when resuming.
+Predictions retain raw answer text, response ID, actual model/provider,
+finish reason, token usage, and reported cost; metrics sum reported usage and
+cost across saved responses. Missing cost is not treated as free. No API keys
+are recorded. Only advertised model parameters are sent (e.g. temperature is
+omitted for models that do not support it).
+
+Rate limits and explicit HTTP server errors use bounded retries. Network
+timeouts are not retried automatically because a request might already have
+been billed. Review the provider's usage before resuming after a timeout.
+Failed/retried requests may add charges not present in saved-response metrics.
 
 ## Deduction QLoRA Training
 

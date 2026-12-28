@@ -1,0 +1,373 @@
+{
+  "schema": "sudoku-loop-metrics-v1",
+  "mode": "lenient",
+  "stage": "3-lenient",
+  "puzzles_file": "artifacts/datasets/deduction-v3/bench-loop.jsonl",
+  "dataset_sha256": "c4994adaac5c27eb330e788a2897b4b36b864f549e219b0541dc9d0727bebab1",
+  "model_id": "Qwen/Qwen3.5-2B",
+  "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "adapter": "artifacts/checkpoints/deduction-v4/E10-v4think",
+  "precision": "bf16",
+  "system_prompt": "You are a Sudoku deduction engine. Identify one logically sound deduction from the supplied state. Do not guess or provide a final solution. Return only the requested JSON deduction.",
+  "generation": {
+    "first_attempt": "greedy",
+    "retries": 3,
+    "retry_temperature": 0.7,
+    "max_new_tokens": 512,
+    "max_steps": 200,
+    "vote": 1,
+    "answer_format": "v4think",
+    "chat_template": {
+      "enable_thinking": true
+    }
+  },
+  "elapsed_seconds": 2090.851678288076,
+  "peak_memory_allocated_mib": 8543.66015625,
+  "by_hardest_family": {
+    "single": {
+      "puzzles": 100,
+      "solved": 63,
+      "solve_rate": 0.63,
+      "mean_progress": 0.7118925762978487,
+      "status": {
+        "solved": 63,
+        "stuck": 37
+      },
+      "states": 4103,
+      "first_attempt_sound_rate": 0.9346819400438703,
+      "mean_attempts_per_state": 1.0821350231537898,
+      "first_attempt_evidence_correct_rate": 0.9349256641481842
+    },
+    "subset": {
+      "puzzles": 100,
+      "solved": 46,
+      "solve_rate": 0.46,
+      "mean_progress": 0.5340732766776941,
+      "status": {
+        "stuck": 54,
+        "solved": 46
+      },
+      "states": 3159,
+      "first_attempt_sound_rate": 0.9050332383665717,
+      "mean_attempts_per_state": 1.1383349161126939,
+      "first_attempt_evidence_correct_rate": 0.9094650205761317
+    },
+    "locked": {
+      "puzzles": 100,
+      "solved": 46,
+      "solve_rate": 0.46,
+      "mean_progress": 0.5570932669545519,
+      "status": {
+        "solved": 46,
+        "stuck": 54
+      },
+      "states": 3312,
+      "first_attempt_sound_rate": 0.9054951690821256,
+      "mean_attempts_per_state": 1.128925120772947,
+      "first_attempt_evidence_correct_rate": 0.9160628019323671
+    },
+    "fish": {
+      "puzzles": 100,
+      "solved": 48,
+      "solve_rate": 0.48,
+      "mean_progress": 0.5767003198847767,
+      "status": {
+        "stuck": 52,
+        "solved": 48
+      },
+      "states": 3399,
+      "first_attempt_sound_rate": 0.8976169461606355,
+      "mean_attempts_per_state": 1.1312150632538982,
+      "first_attempt_evidence_correct_rate": 0.903501029714622
+    },
+    "beyond": {
+      "puzzles": 100,
+      "solved": 42,
+      "solve_rate": 0.42,
+      "mean_progress": 0.5296057857533986,
+      "status": {
+        "stuck": 58,
+        "solved": 42
+      },
+      "states": 3127,
+      "first_attempt_sound_rate": 0.8906299968020467,
+      "mean_attempts_per_state": 1.1467860569235688,
+      "first_attempt_evidence_correct_rate": 0.8999040614007036
+    },
+    "overall": {
+      "puzzles": 500,
+      "solved": 245,
+      "solve_rate": 0.49,
+      "mean_progress": 0.5818730451136537,
+      "status": {
+        "solved": 245,
+        "stuck": 255
+      },
+      "states": 17100,
+      "first_attempt_sound_rate": 0.9081286549707602,
+      "mean_attempts_per_state": 1.1231578947368421,
+      "first_attempt_evidence_correct_rate": 0.9139181286549708
+    }
+  },
+  "by_state_family": {
+    "single": {
+      "states": 17007,
+      "first_attempt_sound_rate": 0.9102722408420062,
+      "eventually_sound_rate": 0.9464926206856,
+      "model_family": {
+        "single": 16674,
+        "null": 7,
+        "subset": 231,
+        "locked": 78,
+        "fish": 17
+      }
+    },
+    "subset": {
+      "states": 58,
+      "first_attempt_sound_rate": 0.5689655172413793,
+      "eventually_sound_rate": 0.7241379310344828,
+      "model_family": {
+        "subset": 39,
+        "locked": 13,
+        "single": 2,
+        "fish": 4
+      }
+    },
+    "locked": {
+      "states": 26,
+      "first_attempt_sound_rate": 0.5,
+      "eventually_sound_rate": 0.6923076923076923,
+      "model_family": {
+        "locked": 16,
+        "subset": 4,
+        "fish": 6
+      }
+    },
+    "fish": {
+      "states": 2,
+      "first_attempt_sound_rate": 0.0,
+      "eventually_sound_rate": 0.5,
+      "model_family": {
+        "subset": 1,
+        "fish": 1
+      }
+    },
+    "none": {
+      "states": 7,
+      "first_attempt_sound_rate": 0.2857142857142857,
+      "eventually_sound_rate": 0.5714285714285714,
+      "model_family": {
+        "locked": 4,
+        "fish": 2,
+        "subset": 1
+      }
+    }
+  },
+  "attempt_budgets": {
+    "1": {
+      "single": {
+        "puzzles": 100,
+        "solved": 23,
+        "solve_rate": 0.23,
+        "mean_progress": 0.35091876011883544,
+        "states_accepted_within_k": 3921,
+        "states": 4103
+      },
+      "subset": {
+        "puzzles": 100,
+        "solved": 6,
+        "solve_rate": 0.06,
+        "mean_progress": 0.18295753000933868,
+        "states_accepted_within_k": 2933,
+        "states": 3159
+      },
+      "locked": {
+        "puzzles": 100,
+        "solved": 9,
+        "solve_rate": 0.09,
+        "mean_progress": 0.2102629121558925,
+        "states_accepted_within_k": 3093,
+        "states": 3312
+      },
+      "fish": {
+        "puzzles": 100,
+        "solved": 9,
+        "solve_rate": 0.09,
+        "mean_progress": 0.2208793265492886,
+        "states_accepted_within_k": 3165,
+        "states": 3399
+      },
+      "beyond": {
+        "puzzles": 100,
+        "solved": 6,
+        "solve_rate": 0.06,
+        "mean_progress": 0.20876611128192996,
+        "states_accepted_within_k": 2886,
+        "states": 3127
+      },
+      "overall": {
+        "puzzles": 500,
+        "solved": 53,
+        "solve_rate": 0.106,
+        "mean_progress": 0.23475692802305734,
+        "states_accepted_within_k": 15998,
+        "states": 17100
+      }
+    },
+    "2": {
+      "single": {
+        "puzzles": 100,
+        "solved": 37,
+        "solve_rate": 0.37,
+        "mean_progress": 0.48001132753987347,
+        "states_accepted_within_k": 4002,
+        "states": 4103
+      },
+      "subset": {
+        "puzzles": 100,
+        "solved": 23,
+        "solve_rate": 0.23,
+        "mean_progress": 0.3400872718031197,
+        "states_accepted_within_k": 3027,
+        "states": 3159
+      },
+      "locked": {
+        "puzzles": 100,
+        "solved": 21,
+        "solve_rate": 0.21,
+        "mean_progress": 0.32911617497802725,
+        "states_accepted_within_k": 3182,
+        "states": 3312
+      },
+      "fish": {
+        "puzzles": 100,
+        "solved": 18,
+        "solve_rate": 0.18,
+        "mean_progress": 0.3136746856248534,
+        "states_accepted_within_k": 3266,
+        "states": 3399
+      },
+      "beyond": {
+        "puzzles": 100,
+        "solved": 16,
+        "solve_rate": 0.16,
+        "mean_progress": 0.3099753254661665,
+        "states_accepted_within_k": 2991,
+        "states": 3127
+      },
+      "overall": {
+        "puzzles": 500,
+        "solved": 115,
+        "solve_rate": 0.23,
+        "mean_progress": 0.3545729570824084,
+        "states_accepted_within_k": 16468,
+        "states": 17100
+      }
+    },
+    "3": {
+      "single": {
+        "puzzles": 100,
+        "solved": 54,
+        "solve_rate": 0.54,
+        "mean_progress": 0.6345655668986976,
+        "states_accepted_within_k": 4049,
+        "states": 4103
+      },
+      "subset": {
+        "puzzles": 100,
+        "solved": 37,
+        "solve_rate": 0.37,
+        "mean_progress": 0.46130526308465514,
+        "states_accepted_within_k": 3080,
+        "states": 3159
+      },
+      "locked": {
+        "puzzles": 100,
+        "solved": 36,
+        "solve_rate": 0.36,
+        "mean_progress": 0.46608639371538435,
+        "states_accepted_within_k": 3234,
+        "states": 3312
+      },
+      "fish": {
+        "puzzles": 100,
+        "solved": 34,
+        "solve_rate": 0.34,
+        "mean_progress": 0.4549897876765129,
+        "states_accepted_within_k": 3320,
+        "states": 3399
+      },
+      "beyond": {
+        "puzzles": 100,
+        "solved": 28,
+        "solve_rate": 0.28,
+        "mean_progress": 0.4144625419229376,
+        "states_accepted_within_k": 3045,
+        "states": 3127
+      },
+      "overall": {
+        "puzzles": 500,
+        "solved": 189,
+        "solve_rate": 0.378,
+        "mean_progress": 0.4862819106596379,
+        "states_accepted_within_k": 16728,
+        "states": 17100
+      }
+    },
+    "4": {
+      "single": {
+        "puzzles": 100,
+        "solved": 63,
+        "solve_rate": 0.63,
+        "mean_progress": 0.7118925762978487,
+        "states_accepted_within_k": 4066,
+        "states": 4103
+      },
+      "subset": {
+        "puzzles": 100,
+        "solved": 46,
+        "solve_rate": 0.46,
+        "mean_progress": 0.5340732766776941,
+        "states_accepted_within_k": 3105,
+        "states": 3159
+      },
+      "locked": {
+        "puzzles": 100,
+        "solved": 46,
+        "solve_rate": 0.46,
+        "mean_progress": 0.5570932669545519,
+        "states_accepted_within_k": 3258,
+        "states": 3312
+      },
+      "fish": {
+        "puzzles": 100,
+        "solved": 48,
+        "solve_rate": 0.48,
+        "mean_progress": 0.5767003198847767,
+        "states_accepted_within_k": 3347,
+        "states": 3399
+      },
+      "beyond": {
+        "puzzles": 100,
+        "solved": 42,
+        "solve_rate": 0.42,
+        "mean_progress": 0.5296057857533986,
+        "states_accepted_within_k": 3069,
+        "states": 3127
+      },
+      "overall": {
+        "puzzles": 500,
+        "solved": 245,
+        "solve_rate": 0.49,
+        "mean_progress": 0.5818730451136537,
+        "states_accepted_within_k": 16845,
+        "states": 17100
+      }
+    }
+  },
+  "stage4_projection": {
+    "first_attempt_sound_rate": 0.9081286549707602,
+    "projected_56_step_solve_rate": 0.00453161760692009,
+    "note": "Independence assumption; the free-mode run is the real measurement."
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "schema": "sudoku-deduction-v4-probe",
+  "gpu": "NVIDIA GeForce RTX 5090",
+  "total_memory_gib": 31.35833740234375,
+  "training_memory_budget_gib": 22.5780029296875,
+  "fast_path": {
+    "flash_linear_attention": true,
+    "causal_conv1d": true
+  },
+  "candidates": [
+    {
+      "batch_size": 32,
+      "gradient_checkpointing": false,
+      "returncode": 1,
+      "error": "out of memory"
+    },
+    {
+      "batch_size": 16,
+      "gradient_checkpointing": false,
+      "returncode": 1,
+      "error": "out of memory"
+    },
+    {
+      "batch_size": 8,
+      "gradient_checkpointing": false,
+      "returncode": 1,
+      "error": "out of memory"
+    },
+    {
+      "batch_size": 32,
+      "gradient_checkpointing": true,
+      "returncode": 0,
+      "samples_per_second": 9.686,
+      "peak_vram_gib": 16.827454566955566,
+      "fits_budget": true
+    },
+    {
+      "batch_size": 16,
+      "gradient_checkpointing": true,
+      "returncode": 0,
+      "samples_per_second": 8.086,
+      "peak_vram_gib": 10.957112789154053,
+      "fits_budget": true
+    },
+    {
+      "batch_size": 8,
+      "gradient_checkpointing": true,
+      "returncode": 0,
+      "samples_per_second": 6.921,
+      "peak_vram_gib": 8.846593379974365,
+      "fits_budget": true
+    }
+  ],
+  "chosen": {
+    "batch_size": 32,
+    "gradient_checkpointing": true,
+    "samples_per_second": 9.686,
+    "peak_vram_gib": 16.827454566955566
+  }
+}

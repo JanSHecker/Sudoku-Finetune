@@ -1,0 +1,113 @@
+{
+  "schema": "sudoku-loop-metrics-v1",
+  "mode": "validator",
+  "stage": 3,
+  "puzzles_file": "artifacts/datasets/deduction-v3/bench-loop.jsonl",
+  "dataset_sha256": "59a3674867d8f9cdb68bd53553b130f8b0b09d420fc7157b8bad3d8ef096a0fd",
+  "model_id": "Qwen/Qwen3.5-2B",
+  "model_revision": "15852e8c16360a2fea060d615a32b45270f8a8fc",
+  "adapter": "artifacts/checkpoints/deduction/sudoku-deduction-qwen3.5-2b-qlora-warm-v2",
+  "precision": "4bit",
+  "system_prompt": "You are a Sudoku deduction engine. Identify one logically sound deduction from the supplied state. Do not guess or provide a final solution. Return only the requested JSON deduction.",
+  "generation": {
+    "first_attempt": "greedy",
+    "retries": 4,
+    "retry_temperature": 0.7,
+    "max_new_tokens": 384,
+    "max_steps": 200
+  },
+  "elapsed_seconds": 223.5093351729447,
+  "peak_memory_allocated_mib": 5843.64306640625,
+  "by_hardest_family": {
+    "single": {
+      "puzzles": 20,
+      "solved": 0,
+      "solve_rate": 0.0,
+      "mean_progress": 0.0,
+      "status": {
+        "stuck": 20
+      },
+      "states": 20,
+      "first_attempt_sound_rate": 0.0,
+      "mean_attempts_per_state": 5.0
+    },
+    "subset": {
+      "puzzles": 20,
+      "solved": 0,
+      "solve_rate": 0.0,
+      "mean_progress": 0.0,
+      "status": {
+        "stuck": 20
+      },
+      "states": 21,
+      "first_attempt_sound_rate": 0.047619047619047616,
+      "mean_attempts_per_state": 4.809523809523809
+    },
+    "locked": {
+      "puzzles": 20,
+      "solved": 0,
+      "solve_rate": 0.0,
+      "mean_progress": 0.0,
+      "status": {
+        "stuck": 20
+      },
+      "states": 20,
+      "first_attempt_sound_rate": 0.0,
+      "mean_attempts_per_state": 5.0
+    },
+    "fish": {
+      "puzzles": 20,
+      "solved": 0,
+      "solve_rate": 0.0,
+      "mean_progress": 0.0,
+      "status": {
+        "stuck": 20
+      },
+      "states": 20,
+      "first_attempt_sound_rate": 0.0,
+      "mean_attempts_per_state": 5.0
+    },
+    "beyond": {
+      "puzzles": 20,
+      "solved": 0,
+      "solve_rate": 0.0,
+      "mean_progress": 0.0,
+      "status": {
+        "stuck": 20
+      },
+      "states": 20,
+      "first_attempt_sound_rate": 0.0,
+      "mean_attempts_per_state": 5.0
+    },
+    "overall": {
+      "puzzles": 100,
+      "solved": 0,
+      "solve_rate": 0.0,
+      "mean_progress": 0.0,
+      "status": {
+        "stuck": 100
+      },
+      "states": 101,
+      "first_attempt_sound_rate": 0.009900990099009901,
+      "mean_attempts_per_state": 4.96039603960396
+    }
+  },
+  "by_state_family": {
+    "single": {
+      "states": 101,
+      "first_attempt_sound_rate": 0.009900990099009901,
+      "eventually_sound_rate": 0.009900990099009901,
+      "model_family": {
+        "fish": 75,
+        "subset": 20,
+        "locked": 3,
+        "single": 3
+      }
+    }
+  },
+  "stage4_projection": {
+    "first_attempt_sound_rate": 0.009900990099009901,
+    "projected_56_step_solve_rate": 5.728000776477933e-113,
+    "note": "Independence assumption; the free-mode run is the real measurement."
+  }
+}
